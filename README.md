@@ -124,7 +124,7 @@ to it.
 
 ### 4. Deploy on Vercel
 
-1. **Add New → Project** → import `ffoonline/finutex-ai-agent`. Framework: Next.js (detected).
+1. **Add New → Project** → import `ffoonline/finutex_ai`. Framework: Next.js (detected).
 2. Add every variable from step 2 under **Settings → Environment Variables** (Production).
 3. Deploy, then add a domain such as `agent.finutex.com` under **Settings → Domains** and set
    `APP_BASE_URL` to it (redeploy after changing variables).
