@@ -81,12 +81,15 @@ integration stays **switched off** until you turn it on in the dashboard.
 
 1. Create a Supabase project. In **Project → Connect**, copy the **Transaction pooler** URI
    (port `6543`). Use it as `DATABASE_URL` and keep `DATABASE_SSL=require`.
-2. Create the schema, either:
-   - locally: `cp .env.example .env.local`, set `DATABASE_URL`, then `npm install && npm run db:migrate`, or
-   - in the Supabase **SQL Editor**: paste and run `db/migrations/0001_init.sql`.
-3. Import the starting knowledge: `npm run db:seed` (safe to re-run; never overwrites edits).
-   With `OPENAI_API_KEY` set it also builds the semantic index; otherwise use
-   **Knowledge base → Re-index knowledge** later.
+2. Create the schema and the starting knowledge, either:
+   - **no terminal needed:** in Supabase **SQL Editor → New query**, paste the whole of
+     [`db/setup/supabase-setup.sql`](db/setup/supabase-setup.sql) and click **Run**
+     (tables, security, default AI instructions and the 49 knowledge entries in one go), or
+   - locally: `cp .env.example .env.local`, set `DATABASE_URL`, then
+     `npm install && npm run db:migrate && npm run db:seed`.
+   Both are safe to re-run; they never duplicate data or overwrite dashboard edits.
+3. Once `OPENAI_API_KEY` is set, click **Knowledge base → Re-index knowledge** to build the
+   semantic (cross-language) index.
 
 Row Level Security is enabled on every table with no policies, so Supabase's public `anon` /
 `authenticated` keys cannot read anything. The app connects server-side only.
