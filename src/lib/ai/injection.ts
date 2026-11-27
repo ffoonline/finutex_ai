@@ -36,3 +36,27 @@ export function sanitizeCustomerText(text: string): string {
     .slice(0, MAX_CUSTOMER_CHARS)
     .trim();
 }
+
+function luhn(digits: string) {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * Privacy: payment-card numbers a customer types are masked before the text is sent to the
+ * AI provider (the original stays in the FINUTEX database only).
+ */
+export function redactSensitive(text: string): string {
+  return text.replace(/\d(?:[ -]?\d){12,18}/g, (match) => {
+    const digits = match.replace(/\D/g, "");
+    return digits.length >= 13 && digits.length <= 19 && luhn(digits) ? "[card number removed]" : match;
+  });
+}

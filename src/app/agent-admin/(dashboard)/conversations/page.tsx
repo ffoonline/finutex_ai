@@ -25,11 +25,12 @@ export default async function ConversationsPage({ searchParams }: { searchParams
   const q = one(params.q).slice(0, 100);
   const platform = one(params.platform);
   const status = one(params.status);
+  const tag = one(params.tag).slice(0, 40);
   const page = Math.max(1, Number(one(params.page)) || 1);
-  const { items, total, pageSize } = await listConversations({ q, platform, status, page });
+  const { items, total, pageSize } = await listConversations({ q, platform, status, tag, page });
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const qs = (patch: Record<string, string | number>) => {
-    const next = new URLSearchParams({ ...(q && { q }), ...(platform && { platform }), ...(status && { status }), page: String(page) });
+    const next = new URLSearchParams({ ...(q && { q }), ...(platform && { platform }), ...(status && { status }), ...(tag && { tag }), page: String(page) });
     for (const [k, v] of Object.entries(patch)) next.set(k, String(v));
     return `?${next.toString()}`;
   };
@@ -37,7 +38,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
   return (
     <>
       <AutoRefresh intervalMs={15_000} />
-      <PageHeader eyebrow="Inbox" title="Conversations" description="Every WhatsApp and Telegram conversation, newest activity first." />
+      <PageHeader eyebrow="Inbox" title="Conversations" description="Every WhatsApp, Telegram and website chat conversation, newest activity first." />
 
       <form className="mb-4 flex flex-wrap items-center gap-2" role="search">
         <div className="relative min-w-60 flex-1">
@@ -48,6 +49,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
           <option value="">All platforms</option>
           <option value="whatsapp">WhatsApp</option>
           <option value="telegram">Telegram</option>
+          <option value="website">Website chat</option>
         </Select>
         <Select name="status" defaultValue={status} aria-label="Status" className="w-44">
           <option value="">All statuses</option>
@@ -56,8 +58,9 @@ export default async function ConversationsPage({ searchParams }: { searchParams
           <option value="paused">AI paused / taken over</option>
           <option value="resolved">Resolved</option>
         </Select>
+        {tag ? <input type="hidden" name="tag" value={tag} /> : null}
         <button type="submit" className={buttonClass("primary", "md")}>Filter</button>
-        {q || platform || status ? <Link href="/agent-admin/conversations" className={buttonClass("ghost", "md")}>Clear</Link> : null}
+        {q || platform || status || tag ? <Link href="/agent-admin/conversations" className={buttonClass("ghost", "md")}>Clear{tag ? ` #${tag}` : ""}</Link> : null}
       </form>
 
       <Panel className="overflow-hidden">
@@ -69,11 +72,14 @@ export default async function ConversationsPage({ searchParams }: { searchParams
                   <PlatformBadge platform={c.platform} />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold">{c.customer_name ?? c.customer_handle ?? "Unknown customer"}</span>
-                      <span className="font-mono text-[11px] text-muted-foreground">{c.customer_handle ?? c.external_chat_id}</span>
+                      <span className="truncate text-sm font-semibold">{c.customer_name ?? c.customer_handle ?? (c.platform === "website" ? "Website visitor" : "Unknown customer")}</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">{c.customer_email ?? c.customer_handle ?? c.external_chat_id.slice(0, 16)}</span>
                       {c.unread_count > 0 ? <Badge tone="navy">{c.unread_count} new</Badge> : null}
                     </div>
                     <p className="mt-0.5 truncate text-[13px] text-muted-foreground" dir="auto">{c.last_message_preview ?? "—"}</p>
+                    {c.tags.length ? (
+                      <div className="mt-1 flex flex-wrap gap-1">{c.tags.slice(0, 4).map((t) => <span key={t} className="rounded-full bg-muted px-2 py-0.5 text-[10.5px] text-muted-foreground">#{t}</span>)}</div>
+                    ) : null}
                   </div>
                   <div className="flex flex-col items-end gap-1.5">
                     <div className="flex items-center gap-1.5">
@@ -87,7 +93,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
             ))}
           </ul>
         ) : (
-          <EmptyState icon={<MessagesSquare />} title={q || platform || status ? "No conversations match" : "No conversations yet"} description={q || platform || status ? "Try a different search or filter." : "Connect WhatsApp or Telegram on the Integrations page to start receiving messages."} />
+          <EmptyState icon={<MessagesSquare />} title={q || platform || status || tag ? "No conversations match" : "No conversations yet"} description={q || platform || status || tag ? "Try a different search or filter." : "Switch on WhatsApp, Telegram or website chat on the Integrations page to start receiving messages."} />
         )}
       </Panel>
 

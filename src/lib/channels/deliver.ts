@@ -17,8 +17,19 @@ export async function deliverText(
   text: string,
   options: { sender: "ai" | "admin" | "system"; adminId?: string | null; metadata?: Record<string, unknown>; contentType?: Message["content_type"] },
 ): Promise<DeliveryResult> {
-  const parts = splitForPlatform(text);
   const stored: Message[] = [];
+
+  // Website chat: nothing to push — the visitor's widget receives the stored message in the
+  // HTTP response or on its next poll, so it is recorded as sent.
+  if (conversation.platform === "website") {
+    stored.push(
+      await recordOutbound(conversation.id, { sender: options.sender, content: text, status: "sent", adminId: options.adminId, metadata: options.metadata, contentType: options.contentType }),
+    );
+    await markIntegration("website", true);
+    return { ok: true, messages: stored };
+  }
+
+  const parts = splitForPlatform(text);
 
   if (conversation.platform === "whatsapp" && !insideServiceWindow(conversation.last_inbound_at)) {
     const error = "Outside WhatsApp's 24-hour customer service window — send an approved template instead.";

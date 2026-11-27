@@ -15,6 +15,8 @@ export type InboundEvent = {
   text: string;
   /** For unsupported messages, the original type (photo, voice, sticker…). */
   originalType?: string;
+  /** Language reported by the platform for the user (Telegram `language_code`). */
+  languageCode?: string | null;
   timestamp: number;
 };
 
@@ -27,7 +29,7 @@ export type StatusEvent = {
 
 // ── Telegram ────────────────────────────────────────────────────────────────
 
-type TgUser = { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string };
+type TgUser = { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string; language_code?: string };
 type TgMessage = {
   message_id: number;
   date: number;
@@ -58,6 +60,7 @@ export function parseTelegramUpdate(update: TgUpdate): InboundEvent | { ignore: 
     customerName: name ? name.slice(0, 120) : null,
     customerHandle: from?.username ? `@${from.username}`.slice(0, 64) : null,
     timestamp: message.date * 1000,
+    languageCode: typeof from?.language_code === "string" ? from.language_code.slice(0, 8) : null,
   };
 
   if (typeof message.text === "string" && message.text.trim()) {

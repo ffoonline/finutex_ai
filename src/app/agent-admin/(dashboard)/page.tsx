@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, Bot, LifeBuoy, MessageCircle, MessagesSquare, Send, Inbox, Reply } from "lucide-react";
+import { ArrowUpRight, Bot, Globe, LifeBuoy, MessageCircle, MessagesSquare, Send, Inbox, Reply } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/session";
 import { overviewStats } from "@/lib/repo/stats";
 import { getIntegrations } from "@/lib/repo/config";
@@ -44,23 +44,38 @@ export default async function OverviewPage() {
     listConversations({ pageSize: 6 }),
     knowledgeCounts(),
   ]);
-  const states = (["whatsapp", "telegram", "ai", "database"] as const).map((id) => integrationState(id, integrations[id]));
+  const states = (["whatsapp", "telegram", "website", "ai", "database"] as const).map((id) => integrationState(id, integrations[id]));
   const ai = states.find((s) => s.id === "ai")!;
   const aiLive = ai.state === "connected" || ai.state === "ready";
-  const channelsLive = states.filter((s) => (s.id === "telegram" || s.id === "whatsapp") && (s.state === "connected" || s.state === "ready")).length;
+  const channelsLive = states.filter((s) => (s.id === "telegram" || s.id === "whatsapp" || s.id === "website") && (s.state === "connected" || s.state === "ready")).length;
+  const channelState = (id: "whatsapp" | "telegram" | "website") => STATE_LABEL[states.find((s) => s.id === id)!.state];
 
   return (
     <>
       <AutoRefresh intervalMs={30_000} />
-      <PageHeader eyebrow="Overview" title="AI Business Agent" description="One AI engine, one knowledge base and one set of business rules for WhatsApp and Telegram." />
+      <PageHeader eyebrow="Overview" title="AI Business Agent" description="One AI engine, one knowledge base and one set of business rules for WhatsApp, Telegram and website live chat." />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Conversations" value={stats.conversations.total} icon={<MessagesSquare />} href="/agent-admin/conversations" note={`${stats.conversations.active_24h} active in 24h`} />
-        <Stat label="WhatsApp" value={stats.conversations.whatsapp} icon={<MessageCircle />} href="/agent-admin/conversations?platform=whatsapp" />
-        <Stat label="Telegram" value={stats.conversations.telegram} icon={<Send />} href="/agent-admin/conversations?platform=telegram" />
         <Stat label="Messages received" value={stats.messages.received} icon={<Inbox />} note={`${stats.messages.received_24h} in 24h`} />
         <Stat label="Messages answered" value={stats.messages.answered_ai + stats.messages.answered_admin} icon={<Reply />} note={`${formatNumber(stats.messages.answered_ai)} AI · ${formatNumber(stats.messages.answered_admin)} team`} />
         <Stat label="Need a human" value={stats.conversations.needs_human} icon={<LifeBuoy />} href="/agent-admin/conversations?status=needs_human" note={`${stats.escalations.open} open escalation${stats.escalations.open === 1 ? "" : "s"}`} />
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        {([
+          { id: "whatsapp", label: "WhatsApp", icon: <MessageCircle />, value: stats.conversations.whatsapp },
+          { id: "telegram", label: "Telegram", icon: <Send />, value: stats.conversations.telegram },
+          { id: "website", label: "Website chat", icon: <Globe />, value: stats.conversations.website },
+        ] as const).map((channel) => (
+          <Link key={channel.id} href={`/agent-admin/conversations?platform=${channel.id}`} className="panel flex items-center gap-3 px-4 py-3 transition-colors hover:border-brand/30">
+            <span className="grid size-9 place-items-center rounded-xl bg-accent-soft text-accent-ink [&_svg]:size-4">{channel.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] text-muted-foreground">{channel.label}</span>
+              <span className="font-heading text-xl font-semibold tabular-nums">{formatNumber(channel.value)}</span>
+            </span>
+            <Badge tone={channelState(channel.id).tone}>{channelState(channel.id).label}</Badge>
+          </Link>
+        ))}
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
@@ -77,6 +92,8 @@ export default async function OverviewPage() {
             <div className="flex justify-between gap-4"><span className="text-muted-foreground">Model</span><span className="font-mono text-xs">{env.openaiModel()}</span></div>
             <div className="flex justify-between gap-4"><span className="text-muted-foreground">Last AI reply</span><span>{timeAgo(stats.lastAiAt)}</span></div>
             <div className="flex justify-between gap-4"><span className="text-muted-foreground">AI replies, 24h</span><span className="tabular-nums">{stats.messages.ai_24h}</span></div>
+            <div className="flex justify-between gap-4"><span className="text-muted-foreground">AI tokens, 24h</span><span className="tabular-nums">{formatNumber(stats.messages.tokens_24h)}</span></div>
+            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Customer rating</span><span className="tabular-nums">{stats.conversations.rated ? `${stats.conversations.avg_rating} / 5 · ${stats.conversations.rated} rated` : "—"}</span></div>
             <div className="flex justify-between gap-4"><span className="text-muted-foreground">Paused conversations</span><span className="tabular-nums">{stats.conversations.paused}</span></div>
             <div className="flex justify-between gap-4"><span className="text-muted-foreground">Failed deliveries</span><span className="tabular-nums">{stats.messages.failed}</span></div>
             <div className="flex justify-between gap-4">
@@ -93,7 +110,7 @@ export default async function OverviewPage() {
             <ul className="grid gap-2">
               {states.map((s) => (
                 <li key={s.id} className="flex items-center justify-between gap-3 text-[13px]">
-                  <span className="capitalize">{s.id === "ai" ? "AI provider" : s.id === "whatsapp" ? "WhatsApp" : s.id}</span>
+                  <span className="capitalize">{s.id === "ai" ? "AI provider" : s.id === "whatsapp" ? "WhatsApp" : s.id === "website" ? "Website chat" : s.id}</span>
                   <Badge tone={STATE_LABEL[s.state].tone}>{STATE_LABEL[s.state].label}</Badge>
                 </li>
               ))}

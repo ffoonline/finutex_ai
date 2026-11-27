@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectInjection, sanitizeCustomerText } from "../../src/lib/ai/injection";
+import { detectInjection, redactSensitive, sanitizeCustomerText } from "../../src/lib/ai/injection";
 import { buildChatMessages } from "../../src/lib/ai/prompt";
 
 test("flags common override and extraction attempts", () => {
@@ -36,4 +36,11 @@ test("customer messages are fenced as data in the chat payload", () => {
   assert.match(messages[1].content, /^<customer_message>\nhello\n<\/customer_message>$/);
   assert.equal(messages[3].role, "assistant");
   assert.match(messages[3].content, /FINUTEX team member/);
+});
+
+test("card numbers are masked before reaching the AI provider; other numbers are kept", () => {
+  assert.equal(redactSensitive("my card 4242 4242 4242 4242 thanks"), "my card [card number removed] thanks");
+  assert.equal(redactSensitive("card: 4111-1111-1111-1111"), "card: [card number removed]");
+  assert.equal(redactSensitive("call +1 712 828 8763"), "call +1 712 828 8763");
+  assert.equal(redactSensitive("order 1234567890123456"), "order 1234567890123456", "fails Luhn → kept");
 });

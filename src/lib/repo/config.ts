@@ -33,7 +33,7 @@ export async function updateAiConfig(values: Omit<AiConfig, "updated_at">, admin
 }
 
 export type IntegrationRow = {
-  integration: "telegram" | "whatsapp" | "ai" | "database";
+  integration: "telegram" | "whatsapp" | "website" | "ai" | "database";
   enabled: boolean;
   last_ok_at: Date | null;
   last_error_at: Date | null;

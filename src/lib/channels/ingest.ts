@@ -29,6 +29,7 @@ export async function ingest(event: InboundEvent): Promise<"stored" | "duplicate
         externalMessageId: event.messageId,
         kind: event.kind,
         text: event.text,
+        languageHint: event.languageCode ?? null,
       });
     } catch (error) {
       await logEvent("error", "ai", "processing_failed", error instanceof Error ? error.message : "unknown", { conversationId: conversation.id });

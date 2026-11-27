@@ -6,7 +6,8 @@ import { z } from "zod";
 import { requireAdmin, requestMeta } from "@/lib/auth/session";
 import { audit } from "@/lib/repo/audit";
 import { logEvent, markIntegration } from "@/lib/repo/events";
-import { getConversation, markConversationRead, recordOutbound, setConversationState } from "@/lib/repo/conversations";
+import { getConversation, markConversationRead, recordOutbound, setConversationState, setConversationTags } from "@/lib/repo/conversations";
+import { summarizeConversation } from "@/lib/ai/summary";
 import { resolveEscalationsForConversation, setEscalationStatus } from "@/lib/repo/escalations";
 import {
   createKnowledge,
@@ -286,7 +287,7 @@ export async function saveConfigAction(_prev: ActionState, formData: FormData): 
 
 export async function toggleIntegrationAction(formData: FormData) {
   const admin = await requireAdmin();
-  const parsed = z.object({ integration: z.enum(["telegram", "whatsapp", "ai"]), enabled: z.enum(["true", "false"]) }).safeParse({
+  const parsed = z.object({ integration: z.enum(["telegram", "whatsapp", "website", "ai"]), enabled: z.enum(["true", "false"]) }).safeParse({
     integration: formData.get("integration"),
     enabled: formData.get("enabled"),
   });
@@ -299,7 +300,7 @@ export async function toggleIntegrationAction(formData: FormData) {
 
 export async function testIntegrationAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const admin = await requireAdmin();
-  const integration = z.enum(["telegram", "whatsapp", "ai", "database"]).safeParse(formData.get("integration"));
+  const integration = z.enum(["telegram", "whatsapp", "website", "ai", "database"]).safeParse(formData.get("integration"));
   if (!integration.success) return fail("Unknown integration.");
   const id = integration.data;
   const missing = missingConfig(id);
@@ -307,7 +308,10 @@ export async function testIntegrationAction(_prev: ActionState, formData: FormDa
 
   let result: ActionState;
   try {
-    if (id === "database") {
+    if (id === "website") {
+      const origins = env.chatAllowedOrigins();
+      result = done(`Live chat API ready · allowed websites: ${origins.join(", ")}`);
+    } else if (id === "database") {
       const [row] = await sql<{ version: string }[]>`select current_setting('server_version') as version`;
       result = done(`Connected · PostgreSQL ${row.version}`);
     } else if (id === "ai") {
@@ -383,3 +387,29 @@ export async function runTestAction(_prev: TestState, formData: FormData): Promi
   return { error: result.error, result: { ...result, input: parsed.data.message } };
 }
 
+
+// ── Conversation summary & tags ────────────────────────────────────────────
+
+export async function summarizeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  const id = uuid.safeParse(formData.get("conversationId"));
+  if (!id.success) return fail("Invalid conversation.");
+  if (!env.openaiKey()) return fail("Set OPENAI_API_KEY to generate summaries.");
+  const result = await summarizeConversation(id.data);
+  await audit(admin.adminId, "conversation_summarized", { type: "conversation", id: id.data }, { ok: result.ok });
+  revalidatePath(`/agent-admin/conversations/${id.data}`);
+  return result.ok ? done("Summary updated.") : fail(result.error);
+}
+
+export async function saveTagsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  const id = uuid.safeParse(formData.get("conversationId"));
+  if (!id.success) return fail("Invalid conversation.");
+  const tags = [...new Set(String(formData.get("tags") ?? "").split(/[,،\n]/).map((t) => t.trim().toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "-").replace(/^-+|-+$/g, "")).filter(Boolean))].slice(0, 12);
+  if (tags.some((t) => t.length > 40)) return fail("Tags must be 40 characters or fewer.");
+  await setConversationTags(id.data, tags);
+  await audit(admin.adminId, "conversation_tagged", { type: "conversation", id: id.data }, { tags });
+  revalidatePath(`/agent-admin/conversations/${id.data}`);
+  revalidatePath("/agent-admin/conversations");
+  return done(tags.length ? "Tags saved." : "Tags cleared.");
+}

@@ -13,10 +13,11 @@ export type EscalationRow = {
   notify_error: string | null;
   created_at: Date;
   resolved_at: Date | null;
-  platform: "telegram" | "whatsapp";
+  platform: "telegram" | "whatsapp" | "website";
   customer_name: string | null;
   customer_handle: string | null;
   external_chat_id: string;
+  summary: string | null;
 };
 
 /** Creates the dashboard notification. Returns the id only if it was actually stored. */
@@ -41,7 +42,7 @@ export async function setExternalNotified(id: string, ok: boolean, error?: strin
 export async function listEscalations(status: "open" | "resolved" | "all" = "open", conversationId?: string) {
   return sql<EscalationRow[]>`
     select e.id, e.conversation_id, e.message_id, e.reason, e.details, e.status, e.dashboard_notified, e.external_notified,
-           e.notify_error, e.created_at, e.resolved_at, c.platform, c.customer_name, c.customer_handle, c.external_chat_id
+           e.notify_error, e.created_at, e.resolved_at, c.platform, c.customer_name, c.customer_handle, c.external_chat_id, c.summary
     from escalations e join conversations c on c.id = e.conversation_id
     where (${status} = 'all' or (${status} = 'open' and e.status <> 'resolved') or (${status} = 'resolved' and e.status = 'resolved'))
       and (${conversationId ?? null}::uuid is null or e.conversation_id = ${conversationId ?? null})

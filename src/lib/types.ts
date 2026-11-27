@@ -1,4 +1,5 @@
-export type Platform = "telegram" | "whatsapp";
+export type Platform = "telegram" | "whatsapp" | "website";
+export const PLATFORM_LABEL: Record<Platform, string> = { telegram: "Telegram", whatsapp: "WhatsApp", website: "Website chat" };
 export type ConversationStatus = "open" | "needs_human" | "resolved";
 export type MessageSender = "customer" | "ai" | "admin" | "system";
 export type DeliveryStatus = "received" | "pending" | "sent" | "delivered" | "read" | "failed" | "skipped";
@@ -106,7 +107,17 @@ export type Conversation = {
   last_inbound_at: Date | null;
   last_message_preview: string | null;
   created_at: Date;
+  customer_email: string | null;
+  tags: string[];
+  summary: string | null;
+  summary_at: Date | null;
+  rating: number | null;
+  rating_comment: string | null;
+  rated_at: Date | null;
 };
+
+/** Fixed vocabulary for automatic tags; admins can add any tag by hand. */
+export const SUGGESTED_TAGS = ["youtube", "website", "software", "ai-automation", "ecommerce", "llc", "banking", "pricing", "billing", "complaint", "technical", "job-request", "partnership", "other"] as const;
 
 export type Message = {
   id: string;

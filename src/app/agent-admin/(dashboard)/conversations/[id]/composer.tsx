@@ -4,11 +4,12 @@ import { useActionState, useEffect, useRef } from "react";
 import { SendHorizontal } from "lucide-react";
 import { replyAction, sendTemplateAction, type ActionState } from "@/app/agent-admin/actions";
 import { initialActionState } from "@/lib/action-state";
+import { PLATFORM_LABEL, type Platform } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/panel";
 
-export function Composer({ conversationId, platform, windowOpen }: { conversationId: string; platform: "telegram" | "whatsapp"; windowOpen: boolean }) {
+export function Composer({ conversationId, platform, windowOpen }: { conversationId: string; platform: Platform; windowOpen: boolean }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(replyAction, initialActionState);
   const [tplState, tplAction, tplPending] = useActionState<ActionState, FormData>(sendTemplateAction, initialActionState);
   const formRef = useRef<HTMLFormElement>(null);
@@ -45,7 +46,7 @@ export function Composer({ conversationId, platform, windowOpen }: { conversatio
     >
       <input type="hidden" name="conversationId" value={conversationId} />
       <label htmlFor="reply" className="sr-only">Reply as FINUTEX team</label>
-      <Textarea id="reply" name="text" required maxLength={4000} rows={3} dir="auto" placeholder={`Reply on ${platform === "telegram" ? "Telegram" : "WhatsApp"} as the FINUTEX team…`} />
+      <Textarea id="reply" name="text" required maxLength={4000} rows={3} dir="auto" placeholder={`Reply on ${PLATFORM_LABEL[platform]} as the FINUTEX team…`} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground" aria-live="polite">
           {state.error ? <span className="text-destructive">{state.error}</span> : state.message ? <span className="text-success">{state.message}</span> : "Ctrl/⌘ + Enter to send"}

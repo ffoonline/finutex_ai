@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseTelegramUpdate, parseWhatsAppPayload } from "../../src/lib/channels/parse";
 
-const tgBase = { update_id: 1001, message: { message_id: 7, date: 1700000000, chat: { id: 555, type: "private" }, from: { id: 555, first_name: "Ahmad", username: "ahmad_k" } } };
+const tgBase = { update_id: 1001, message: { message_id: 7, date: 1700000000, chat: { id: 555, type: "private" }, from: { id: 555, first_name: "Ahmad", username: "ahmad_k", language_code: "fa" } } };
 
 test("telegram text message", () => {
   const event = parseTelegramUpdate({ ...tgBase, message: { ...tgBase.message, text: "  Salam  " } });
@@ -14,6 +14,7 @@ test("telegram text message", () => {
   assert.equal(event.kind, "text");
   assert.equal(event.text, "Salam");
   assert.equal(event.customerHandle, "@ahmad_k");
+  assert.equal(event.languageCode, "fa");
 });
 
 test("telegram /start is a command", () => {

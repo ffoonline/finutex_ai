@@ -18,6 +18,10 @@ export function startMocks(port = 4010) {
   }
 
   function chat(body) {
+    if (body.response_format?.json_schema?.name === "finutex_conversation_summary") {
+      const summary = { summary: "Customer asked for a FINUTEX team member about a payment question. The AI escalated the conversation.", tags: ["billing"] };
+      return { status: 200, json: { choices: [{ finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(summary) } }], usage: { prompt_tokens: 50, completion_tokens: 20 } } };
+    }
     const system = body.messages[0].content;
     const users = body.messages.filter((m) => m.role === "user");
     const last = (users.at(-1)?.content ?? "").replace(/<\/?customer_message>/g, "").trim();

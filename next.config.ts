@@ -25,6 +25,14 @@ const nextConfig: NextConfig = {
         source: "/agent-admin/:path*",
         headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }],
       },
+      {
+        // The embeddable chat widget is loaded by www.finutex.com from this origin.
+        source: "/widget.js",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=300, stale-while-revalidate=86400" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+        ],
+      },
     ];
   },
 };

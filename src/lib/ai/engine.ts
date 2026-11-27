@@ -3,7 +3,8 @@ import { chatJson, AiProviderError } from "@/lib/ai/openai";
 import { retrieveKnowledge, type RetrievedEntry } from "@/lib/ai/retrieval";
 import { buildChatMessages, buildSystemPrompt, CORE_RULES, parseModelReply, REPLY_SCHEMA, type HistoryItem } from "@/lib/ai/prompt";
 import { validateReply, type ValidationIssue } from "@/lib/ai/validate";
-import { detectInjection, sanitizeCustomerText } from "@/lib/ai/injection";
+import { detectInjection, redactSensitive, sanitizeCustomerText } from "@/lib/ai/injection";
+import { summarizeConversation } from "@/lib/ai/summary";
 import { detectLanguage, localized, SYSTEM_TEXT } from "@/lib/ai/language";
 import { getAiConfig, getIntegrations } from "@/lib/repo/config";
 import { getConversation, historyForAi, latestInboundId, setConversationState } from "@/lib/repo/conversations";
@@ -33,6 +34,7 @@ export type GenerateResult = {
   injection: { flagged: boolean; patterns: string[] };
   model: string | null;
   latencyMs: number;
+  usage: { prompt: number; completion: number; total: number };
   error: string | null;
 };
 
@@ -55,13 +57,15 @@ function protectedTexts(config: AiConfig) {
  */
 export async function generateReply(input: {
   history: HistoryItem[];
-  platform: "telegram" | "whatsapp" | "test";
+  platform: "telegram" | "whatsapp" | "website" | "test";
   customerName?: string | null;
   config?: AiConfig;
   conversationLanguage?: string | null;
 }): Promise<GenerateResult> {
   const config = input.config ?? (await getAiConfig());
-  const history = input.history.map((item) => (item.sender === "customer" ? { ...item, content: sanitizeCustomerText(item.content) } : item));
+  // Customer text is sanitised (prompt-block delimiters, control characters) and card numbers
+  // are masked before anything is sent to the AI provider.
+  const history = input.history.map((item) => (item.sender === "customer" ? { ...item, content: redactSensitive(sanitizeCustomerText(item.content)) } : item));
   const customerTurns = history.filter((item) => item.sender === "customer");
   const latest = customerTurns.at(-1)?.content ?? "";
   const hint = detectLanguage(latest);
@@ -74,7 +78,8 @@ export async function generateReply(input: {
   const retrieval = await retrieveKnowledge(retrievalText);
   const knowledgeText = retrieval.entries.map((entry) => `${entry.title}\n${entry.content}\n${entry.source_url ?? ""}`).join("\n");
 
-  const base: Omit<GenerateResult, "reply" | "language" | "intent" | "needsHuman" | "escalationReason" | "confidence" | "usedKnowledgeIds" | "attempts" | "issues" | "blocked" | "model" | "latencyMs" | "error"> = {
+  const usage = { prompt: 0, completion: 0, total: 0 };
+  const base: Omit<GenerateResult, "reply" | "language" | "intent" | "needsHuman" | "escalationReason" | "confidence" | "usedKnowledgeIds" | "attempts" | "issues" | "blocked" | "model" | "latencyMs" | "error" | "usage"> = {
     knowledge: retrieval.entries,
     semanticRetrieval: retrieval.semantic,
     injection,
@@ -98,6 +103,9 @@ export async function generateReply(input: {
       const completion = await chatJson(buildChatMessages(system, history), REPLY_SCHEMA);
       lastModel = completion.model;
       latencyMs += completion.latencyMs;
+      usage.prompt += completion.usage.prompt ?? 0;
+      usage.completion += completion.usage.completion ?? 0;
+      usage.total = usage.prompt + usage.completion;
       parsed = parseModelReply(completion.content);
     } catch (error) {
       const message = error instanceof AiProviderError || error instanceof Error ? error.message : "AI request failed";
@@ -115,6 +123,7 @@ export async function generateReply(input: {
         blocked: true,
         model: lastModel,
         latencyMs,
+        usage,
         error: message,
       };
     }
@@ -144,6 +153,7 @@ export async function generateReply(input: {
         blocked: false,
         model: lastModel,
         latencyMs,
+        usage,
         error: null,
       };
     }
@@ -165,6 +175,7 @@ export async function generateReply(input: {
     blocked: true,
     model: lastModel,
     latencyMs,
+    usage,
     error: null,
   };
 }
@@ -184,7 +195,7 @@ async function notifyAdminOnTelegram(escalationId: string, conversation: Convers
  * Creates the escalation record. The customer is only told the team was notified when the
  * record was actually stored (the dashboard is the notification channel).
  */
-async function escalate(conversation: Conversation, messageId: string, reason: string, details: string, config: AiConfig) {
+export async function escalateConversation(conversation: Conversation, messageId: string | null, reason: string, details: string, config: AiConfig) {
   try {
     const existing = await openEscalationFor(conversation.id);
     if (existing) return { recorded: true, alreadyOpen: true as const };
@@ -206,6 +217,8 @@ export type InboundContext = {
   externalMessageId: string;
   kind: "text" | "command" | "unsupported";
   text: string;
+  /** Language the platform reports for the user (Telegram language_code), if any. */
+  languageHint?: string | null;
 };
 
 /**
@@ -247,13 +260,19 @@ export async function processInbound(ctx: InboundContext) {
   const config = await getAiConfig();
 
   if (ctx.kind === "unsupported") {
-    await logEvent("info", conversation.platform, "unsupported_message", ctx.text.slice(0, 80), { conversationId: conversation.id });
+    // Log only the message type, never the customer's caption text.
+    await logEvent("info", conversation.platform, "unsupported_message", ctx.text.match(/^\[[a-z_]+\]/i)?.[0] ?? "[unsupported]", { conversationId: conversation.id });
     await deliverText(conversation, localized(SYSTEM_TEXT.unsupported, conversation.language), { sender: "system", contentType: "notice" });
     return;
   }
 
   if (ctx.kind === "command" && /^\/start\b/i.test(ctx.text) && config.greeting_message.trim()) {
     await deliverText(conversation, config.greeting_message.trim(), { sender: "ai", metadata: { greeting: true } });
+    return;
+  }
+  if (ctx.kind === "command" && /^\/help\b/i.test(ctx.text)) {
+    const lang = conversation.language ?? (ctx.languageHint?.slice(0, 2) || null);
+    await deliverText(conversation, localized(SYSTEM_TEXT.help, lang), { sender: "system", contentType: "notice", metadata: { help: true } });
     return;
   }
 
@@ -288,7 +307,7 @@ export async function processInbound(ctx: InboundContext) {
   let reply = result.reply;
   let escalation: { recorded: boolean; alreadyOpen: boolean } | null = null;
   if (result.needsHuman && result.escalationReason) {
-    escalation = await escalate(conversation, ctx.messageId, result.escalationReason, result.error ?? result.issues.flat().map((i) => i.detail).join("; "), config);
+    escalation = await escalateConversation(conversation, ctx.messageId, result.escalationReason, result.error ?? result.issues.flat().map((i) => i.detail).join("; "), config);
     if (escalation.recorded && !escalation.alreadyOpen) reply = `${reply}\n\n${localized(SYSTEM_TEXT.escalated, result.language)}`;
     if (!escalation.recorded) reply = `${reply}\n\n${localized(SYSTEM_TEXT.escalationFailed, result.language)}`;
   }
@@ -298,6 +317,7 @@ export async function processInbound(ctx: InboundContext) {
     metadata: {
       model: result.model,
       latency_ms: result.latencyMs,
+      usage: result.usage,
       intent: result.intent,
       language: result.language,
       confidence: result.confidence,
@@ -314,6 +334,11 @@ export async function processInbound(ctx: InboundContext) {
 
   await logEvent(delivery.ok ? "info" : "error", "ai", delivery.ok ? "replied" : "reply_not_delivered", delivery.error, {
     conversationId: conversation.id,
-    details: { latency_ms: result.latencyMs, attempts: result.attempts },
+    details: { latency_ms: result.latencyMs, attempts: result.attempts, tokens: result.usage.total },
   });
+
+  // Staff-facing summary for the human who picks this up (best effort, never sent to the customer).
+  if (escalation?.recorded && !escalation.alreadyOpen && !result.error) {
+    await summarizeConversation(conversation.id).catch(() => {});
+  }
 }

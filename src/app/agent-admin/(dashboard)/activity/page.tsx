@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 
 export const metadata: Metadata = { title: "Activity log" };
 
-const SOURCES = ["", "whatsapp", "telegram", "ai", "auth", "knowledge", "system"];
+const SOURCES = ["", "whatsapp", "telegram", "website", "ai", "auth", "knowledge", "system"];
 const LEVELS = ["", "error", "warn", "info"];
 
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

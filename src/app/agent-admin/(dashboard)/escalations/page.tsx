@@ -62,12 +62,13 @@ export default async function EscalationsPage({ searchParams }: { searchParams: 
                     <td className="px-5 py-3">
                       <Link href={`/agent-admin/conversations/${e.conversation_id}`} className="flex items-center gap-2 font-medium hover:underline">
                         <PlatformBadge platform={e.platform} compact />
-                        {e.customer_name ?? e.customer_handle ?? e.external_chat_id}
+                        {e.customer_name ?? e.customer_handle ?? (e.platform === "website" ? "Website visitor" : e.external_chat_id)}
                       </Link>
                     </td>
                     <td className="px-3 py-3">
                       <p className="font-medium">{reasonLabel(e.reason)}</p>
                       {e.details ? <p className="mt-0.5 max-w-xs text-xs text-muted-foreground">{e.details}</p> : null}
+                      {e.summary ? <p className="mt-1 max-w-sm rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs leading-5">{e.summary}</p> : null}
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap" title={formatDateTime(e.created_at)}>{timeAgo(e.created_at)}</td>
                     <td className="px-3 py-3 text-xs text-muted-foreground">

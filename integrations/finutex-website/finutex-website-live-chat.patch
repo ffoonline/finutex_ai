@@ -1,0 +1,79 @@
+diff --git a/.env.example b/.env.example
+index 4bfd139..e74fb79 100644
+--- a/.env.example
++++ b/.env.example
+@@ -28,3 +28,7 @@ META_CAPI_TEST_EVENT_CODE=
+ EXPLEE_API_KEY=
+ HUBSPOT_ACCESS_TOKEN=
+ CRON_SECRET=
++
++# FINUTEX live chat: public URL of the FINUTEX AI Business Agent deployment (no trailing slash),
++# e.g. https://agent.finutex.com. Leave empty to keep the chat off the site.
++NEXT_PUBLIC_FINUTEX_CHAT_URL=
+diff --git a/next.config.ts b/next.config.ts
+index 1a62a43..81bc288 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -1,5 +1,14 @@
+ import type { NextConfig } from "next";
+ 
++/** Origin of the FINUTEX AI Business Agent (live chat). Empty when the chat is not configured. */
++const chatOrigin = (() => {
++  try {
++    return new URL(process.env.NEXT_PUBLIC_FINUTEX_CHAT_URL ?? "").origin;
++  } catch {
++    return "";
++  }
++})();
++
+ const nextConfig: NextConfig = {
+   async headers() {
+     return [
+@@ -16,7 +25,7 @@ const nextConfig: NextConfig = {
+           {
+             key: "Content-Security-Policy",
+             value:
+-              "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net; connect-src 'self' https://graph.facebook.com; img-src 'self' data: blob: https://www.facebook.com; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com;",
++              `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net ${chatOrigin}; connect-src 'self' https://graph.facebook.com ${chatOrigin}; img-src 'self' data: blob: https://www.facebook.com; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com;`.replace(/ {2,}/g, " "),
+           },
+         ],
+       },
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index ba348c1..09c4a01 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -3,6 +3,7 @@ import { Inter, Space_Grotesk } from "next/font/google";
+ import { AppShell } from "@/components/layout/app-shell";
+ import { ThemeProvider } from "@/components/layout/theme-provider";
+ import { MetaPixel } from "@/components/analytics/meta-pixel";
++import { FinutexChat } from "@/components/layout/finutex-chat";
+ import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
+ import { SITE_CONFIG, absoluteUrl, siteOrigin } from "@/lib/site";
+ import "./globals.css";
+@@ -95,6 +96,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
+         <ThemeProvider>
+           <MetaPixel />
+           <AppShell jsonLd={[organizationJsonLd(), websiteJsonLd()]}>{children}</AppShell>
++          <FinutexChat />
+         </ThemeProvider>
+       </body>
+     </html>
+diff --git a/src/components/layout/finutex-chat.tsx b/src/components/layout/finutex-chat.tsx
+new file mode 100644
+index 0000000..13364f9
+--- /dev/null
++++ b/src/components/layout/finutex-chat.tsx
+@@ -0,0 +1,13 @@
++import Script from "next/script";
++
++/**
++ * FINUTEX live chat. The widget and all AI processing are served by the FINUTEX AI
++ * Business Agent; this site only loads its script. Renders nothing until
++ * NEXT_PUBLIC_FINUTEX_CHAT_URL is set, and the widget stays hidden until the
++ * "Website live chat" channel is switched on in the agent dashboard.
++ */
++export function FinutexChat() {
++  const base = process.env.NEXT_PUBLIC_FINUTEX_CHAT_URL?.trim().replace(/\/$/, "");
++  if (!base) return null;
++  return <Script src={`${base}/widget.js`} strategy="lazyOnload" data-privacy-url="https://www.finutex.com/privacy-policy" />;
++}

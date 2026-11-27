@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Bot, Database, MessageCircle, Send } from "lucide-react";
+import Link from "next/link";
+import { Bot, Database, Globe, MessageCircle, Send } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/session";
 import { getIntegrations } from "@/lib/repo/config";
 import { toggleIntegrationAction } from "@/app/agent-admin/actions";
@@ -46,7 +47,7 @@ function Card({
   children,
   toggle,
 }: {
-  id: "whatsapp" | "telegram" | "ai" | "database";
+  id: "whatsapp" | "telegram" | "website" | "ai" | "database";
   title: string;
   icon: React.ReactNode;
   state: ReturnType<typeof integrationState>;
@@ -97,6 +98,7 @@ export default async function IntegrationsPage() {
   const s = {
     whatsapp: integrationState("whatsapp", rows.whatsapp),
     telegram: integrationState("telegram", rows.telegram),
+    website: integrationState("website", rows.website),
     ai: integrationState("ai", rows.ai),
     database: integrationState("database", rows.database),
   };
@@ -157,6 +159,28 @@ export default async function IntegrationsPage() {
         </Card>
 
         <Card
+          id="website"
+          title="Website live chat"
+          icon={<Globe />}
+          state={s.website}
+          toggle
+          vars={[
+            { name: "CHAT_ALLOWED_ORIGINS", value: env.chatAllowedOrigins().join(", ") },
+            { name: "AUTH_SECRET", value: env.authSecret(), secret: true },
+          ]}
+        >
+          <div className="grid gap-2 text-[13px]">
+            <p className="font-medium">Add to www.finutex.com</p>
+            <CopyField label="Embed script" value={`<script src="${base || "https://<this-deployment>"}/widget.js" defer></script>`} />
+            <p className="text-xs text-muted-foreground">
+              The site&apos;s Content-Security-Policy must also allow this origin. The ready-made patch for the website repository is in
+              <code> integrations/finutex-website/</code> of this project. The widget stays hidden until this channel is switched on.
+            </p>
+            <Link href="/chat" target="_blank" className="text-xs font-medium text-accent-ink hover:underline">Open the hosted chat page (/chat) ↗</Link>
+          </div>
+        </Card>
+
+        <Card
           id="ai"
           title="AI provider · OpenAI"
           icon={<Bot />}
@@ -172,7 +196,16 @@ export default async function IntegrationsPage() {
           <p className="text-xs text-muted-foreground">Switching the AI off stops automatic replies on every platform. Incoming messages are still stored so the team can reply manually.</p>
         </Card>
 
-        <Card id="database" title="Database · PostgreSQL / Supabase" icon={<Database />} state={s.database} vars={[{ name: "DATABASE_URL", value: env.databaseUrl(), secret: true }, { name: "DATABASE_SSL", value: env.databaseSsl() ? "require" : "disable" }]}>
+        <Card
+          id="database"
+          title="Database · PostgreSQL / Supabase"
+          icon={<Database />}
+          state={s.database}
+          vars={[
+            { name: env.databaseUrlKey() ?? "DATABASE_URL", value: env.databaseRawUrl(), secret: true },
+            { name: "SSL", value: env.databaseSsl() ? "required" : "disabled" },
+          ]}
+        >
           <p className="text-xs text-muted-foreground">All conversations, knowledge and settings are stored here. Row Level Security is enabled on every table so Supabase&apos;s public API keys cannot read them.</p>
         </Card>
       </div>

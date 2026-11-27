@@ -28,8 +28,8 @@ const ENV = {
   ...process.env,
   NODE_ENV: "production",
   PORT: String(APP_PORT),
-  DATABASE_URL: DB_URL,
-  DATABASE_SSL: "disable",
+  // Connect the way the Vercel × Supabase integration does: POSTGRES_URL with its extra parameters.
+  POSTGRES_URL: `${DB_URL}?sslmode=disable&supa=base-pooler.x`,
   APP_BASE_URL: "https://agent.example.test",
   ADMIN_EMAIL: "owner@example.test",
   ADMIN_PASSWORD: "test-only-password-123",
@@ -227,7 +227,7 @@ await check("every dashboard page renders for the admin", async () => {
     ["/agent-admin/knowledge", "YouTube Pro package"],
     ["/agent-admin/knowledge/new", "Create entry"],
     ["/agent-admin/instructions", "Master instruction"],
-    ["/agent-admin/integrations", "WhatsApp Business Cloud API"],
+    ["/agent-admin/integrations", "Website live chat"],
     ["/agent-admin/test-console", "Run test"],
     ["/agent-admin/activity", "System events"],
   ]) {
@@ -388,6 +388,28 @@ await check("failed delivery is recorded as failed, never as sent", async () => 
   const integ = await sql`select last_error from integration_settings where integration = 'telegram'`;
   assert(integ[0].last_error.includes("chat not found"), "integration error not recorded");
 });
+await check("/help is answered in the user's Telegram language", async () => {
+  await postTelegram({ ...telegramUpdate(16, 112, "/help"), message: { ...telegramUpdate(16, 112, "/help").message, from: { id: 112, first_name: "Test", language_code: "fa" } } });
+  const reply = await waitFor(async () => (await aiRepliesFor("telegram", 112)).at(0), "help reply");
+  assert(reply.sender === "system" && reply.content.startsWith("من دستیار هوش مصنوعی فینوتکس"), reply.content);
+});
+await check("card numbers are masked before the text reaches the AI provider", async () => {
+  await postTelegram(telegramUpdate(17, 113, "My card is 4242 4242 4242 4242, can I pay with it?"));
+  await waitFor(async () => (await aiRepliesFor("telegram", 113)).at(0), "reply");
+  const prompts = JSON.stringify((await callsTo(/chat\/completions$/)).map((c) => c.body));
+  assert(!prompts.includes("4242 4242 4242 4242") && prompts.includes("[card number removed]"), "card number reached the model");
+  const conv = await convByChat("telegram", 113);
+  assert((await messagesOf(conv.id))[0].content.includes("4242 4242 4242 4242"), "original not kept in the database");
+});
+await check("AI token usage is recorded on every AI reply", async () => {
+  const reply = (await aiRepliesFor("telegram", 102)).find((m) => m.sender === "ai");
+  assert(reply.metadata.usage?.total === 130, JSON.stringify(reply.metadata.usage));
+});
+await check("escalations get a staff summary and category tags", async () => {
+  const conv = await convByChat("telegram", 109);
+  const row = await waitFor(async () => (await sql`select summary, tags from conversations where id = ${conv.id}`)[0]?.summary ? (await sql`select summary, tags from conversations where id = ${conv.id}`)[0] : null, "summary");
+  assert(row.summary.includes("payment") && row.tags.includes("billing"), JSON.stringify(row));
+});
 await check("per-customer rate limit sends one notice then stays quiet", async () => {
   for (let i = 0; i < 14; i += 1) {
     await postTelegram(telegramUpdate(100 + i, 111, `message number ${i}`));
@@ -459,6 +481,140 @@ await check("WhatsApp switched off from the dashboard stops replies", async () =
   const conv = await waitFor(() => convByChat("whatsapp", "93700000003"), "stored");
   await waitFor(async () => (await sql`select 1 from event_logs where event = 'auto_reply_disabled' and conversation_id = ${conv.id}`).length, "disabled event");
   assert((await aiRepliesFor("whatsapp", "93700000003")).length === 0, "replied while off");
+});
+
+// ── Website live chat ────────────────────────────────────────────────────────
+console.log("\nWebsite live chat");
+const SITE = "https://www.finutex.com";
+async function chatApi(path, { method = "GET", body, token, origin = SITE } = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { ...(origin ? { origin } : {}), ...(body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, headers: res.headers, json: await res.json().catch(() => ({})) };
+}
+let visitor = null;
+let webConv = null;
+await check("widget stays hidden while the website channel is switched off", async () => {
+  const cfg = await chatApi("/api/chat/config");
+  assert(cfg.status === 200 && cfg.json.enabled === false, JSON.stringify(cfg.json));
+  const s = await chatApi("/api/chat/session", { method: "POST", body: {} });
+  assert(s.status === 503 && s.json.error === "offline", `session while off → ${s.status}`);
+});
+await sql`update integration_settings set enabled = true where integration = 'website'`;
+await check("widget script and hosted chat page are served", async () => {
+  const js = await fetch(`${BASE}/widget.js`);
+  assert(js.status === 200 && /javascript/.test(js.headers.get("content-type") ?? ""), `widget.js ${js.status} ${js.headers.get("content-type")}`);
+  assert(js.headers.get("cross-origin-resource-policy") === "cross-origin", "CORP header missing");
+  const page = await fetch(`${BASE}/chat`);
+  const html = await page.text();
+  const nonce = (page.headers.get("content-security-policy") ?? "").match(/'nonce-([^']+)'/)?.[1];
+  assert(page.status === 200 && html.includes("/widget.js") && nonce && html.includes(nonce), "chat page missing widget or nonce");
+});
+await check("only allowed websites may call the chat API (CORS)", async () => {
+  const pre = await fetch(`${BASE}/api/chat/session`, { method: "OPTIONS", headers: { origin: SITE, "access-control-request-method": "POST", "access-control-request-headers": "content-type" } });
+  assert(pre.status === 204 && pre.headers.get("access-control-allow-origin") === SITE, `preflight ${pre.status}`);
+  const evilPre = await fetch(`${BASE}/api/chat/session`, { method: "OPTIONS", headers: { origin: "https://evil.example", "access-control-request-method": "POST" } });
+  assert(evilPre.status === 403 && !evilPre.headers.get("access-control-allow-origin"), `evil preflight ${evilPre.status}`);
+  const evil = await chatApi("/api/chat/session", { method: "POST", body: {}, origin: "https://evil.example" });
+  assert(evil.status === 403, `evil POST ${evil.status}`);
+});
+await check("a visitor session is issued without creating any database row", async () => {
+  const before = (await sql`select count(*)::int as n from conversations where platform = 'website'`)[0].n;
+  const s = await chatApi("/api/chat/session", { method: "POST", body: {} });
+  assert(s.status === 200 && /^web_[a-f0-9]{32}\./.test(s.json.token) && s.headers.get("access-control-allow-origin") === SITE, JSON.stringify(s.json));
+  visitor = s.json.token;
+  assert((await sql`select count(*)::int as n from conversations where platform = 'website'`)[0].n === before, "conversation created before any message");
+});
+await check("missing or forged visitor tokens are rejected", async () => {
+  assert((await chatApi("/api/chat/messages")).status === 401, "no token accepted");
+  const forged = visitor.replace(/\.[^.]+$/, ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+  assert((await chatApi("/api/chat/messages", { token: forged })).status === 401, "forged token accepted");
+});
+await check("a website message is answered by the same AI engine and knowledge", async () => {
+  const r = await chatApi("/api/chat/messages", { method: "POST", token: visitor, body: { text: "What does the YouTube Pro package include?", clientId: "11111111-1111-4111-8111-111111111111", hp: "" } });
+  assert(r.status === 200, `status ${r.status} ${JSON.stringify(r.json)}`);
+  const you = r.json.messages.find((m) => m.from === "you");
+  const ai = r.json.messages.find((m) => m.from === "assistant");
+  assert(you && ai && ai.text.includes("$40"), JSON.stringify(r.json.messages));
+  assert(!JSON.stringify(r.json).includes("metadata") && !JSON.stringify(r.json).includes("knowledge_ids"), "internal data leaked to visitor");
+  webConv = (await sql`select * from conversations where platform = 'website'`)[0];
+  assert(webConv && webConv.external_chat_id === visitor.split(".")[0], "conversation not stored");
+  const prompt = (await callsTo(/chat\/completions$/)).at(-1).body.messages[0].content;
+  assert(prompt.includes("live chat on www.finutex.com"), "model not told about the website channel");
+});
+await check("double-sent website messages are stored and answered once", async () => {
+  const before = (await callsTo(/chat\/completions$/)).length;
+  const r = await chatApi("/api/chat/messages", { method: "POST", token: visitor, body: { text: "What does the YouTube Pro package include?", clientId: "11111111-1111-4111-8111-111111111111" } });
+  assert(r.status === 200 && r.json.duplicate === true, JSON.stringify(r.json));
+  assert((await callsTo(/chat\/completions$/)).length === before, "AI called again for a duplicate");
+});
+await check("spam protection: honeypot and oversized messages are refused", async () => {
+  const before = (await sql`select count(*)::int as n from messages where conversation_id = ${webConv.id}`)[0].n;
+  const bot = await chatApi("/api/chat/messages", { method: "POST", token: visitor, body: { text: "buy now", clientId: "22222222-2222-4222-8222-222222222222", hp: "http://spam.example" } });
+  const huge = await chatApi("/api/chat/messages", { method: "POST", token: visitor, body: { text: "x".repeat(1001), clientId: "33333333-3333-4333-8333-333333333333" } });
+  assert(bot.status === 400 && huge.status === 400, `${bot.status} ${huge.status}`);
+  assert((await sql`select count(*)::int as n from messages where conversation_id = ${webConv.id}`)[0].n === before, "spam stored");
+});
+await check("returning visitors get their own history, and only theirs", async () => {
+  const r = await chatApi("/api/chat/session", { method: "POST", body: { token: visitor } });
+  assert(r.status === 200 && r.json.messages.length >= 2 && r.json.token === visitor, JSON.stringify(r.json));
+  const other = await chatApi("/api/chat/session", { method: "POST", body: {} });
+  const otherHistory = await chatApi("/api/chat/messages", { token: other.json.token });
+  assert(otherHistory.status === 200 && otherHistory.json.messages.length === 0, "another visitor saw messages");
+});
+await check("team replies from the dashboard reach the website visitor", async () => {
+  const since = new Date().toISOString();
+  const r = await submit(`/agent-admin/conversations/${webConv.id}`, 'name="text"', { text: "Hi from the FINUTEX team on the website." });
+  assert(r.status < 400, `status ${r.status}`);
+  const poll = await chatApi(`/api/chat/messages?after=${encodeURIComponent(since)}`, { token: visitor });
+  const team = poll.json.messages.find((m) => m.from === "team");
+  assert(team && team.text === "Hi from the FINUTEX team on the website.", JSON.stringify(poll.json));
+});
+await check("'talk to a person' validates input, escalates honestly and pauses the AI", async () => {
+  const bad = await chatApi("/api/chat/human", { method: "POST", token: visitor, body: { email: "not-an-email" } });
+  assert(bad.status === 400, `bad email → ${bad.status}`);
+  const r = await chatApi("/api/chat/human", { method: "POST", token: visitor, body: { name: "Sara Ahmadi", email: "sara@example.test", note: "Please call me about a custom website quote", lang: "en" } });
+  assert(r.status === 200 && r.json.ok === true && r.json.state.needsHuman === true, JSON.stringify(r.json));
+  assert(r.json.messages.some((m) => m.from === "system" && m.text.includes("shared this conversation with the FINUTEX team")), JSON.stringify(r.json.messages));
+  const conv = (await sql`select * from conversations where id = ${webConv.id}`)[0];
+  assert(conv.customer_email === "sara@example.test" && conv.customer_name === "Sara Ahmadi" && conv.ai_paused && conv.status === "needs_human", JSON.stringify({ e: conv.customer_email, p: conv.ai_paused, s: conv.status }));
+  const esc = await sql`select reason from escalations where conversation_id = ${webConv.id} and status <> 'resolved'`;
+  assert(esc.length === 1 && esc[0].reason === "customer_requested_human", JSON.stringify(esc));
+  const again = await chatApi("/api/chat/human", { method: "POST", token: visitor, body: {} });
+  assert(again.json.messages.some((m) => m.text.includes("already with the FINUTEX team")), "second request not recognised");
+  assert((await sql`select count(*)::int as n from escalations where conversation_id = ${webConv.id}`)[0].n === 1, "duplicate escalation");
+});
+await check("visitors can rate their own conversation", async () => {
+  const r = await chatApi("/api/chat/rating", { method: "POST", token: visitor, body: { rating: 5, comment: "Very helpful" } });
+  assert(r.status === 200, `status ${r.status}`);
+  const conv = (await sql`select rating, rating_comment from conversations where id = ${webConv.id}`)[0];
+  assert(conv.rating === 5 && conv.rating_comment === "Very helpful", JSON.stringify(conv));
+  const fresh = await chatApi("/api/chat/session", { method: "POST", body: {} });
+  assert((await chatApi("/api/chat/rating", { method: "POST", token: fresh.json.token, body: { rating: 3 } })).status === 404, "rating without a conversation");
+  assert((await chatApi("/api/chat/rating", { method: "POST", token: visitor, body: { rating: 9 } })).status === 400, "rating out of range");
+});
+await check("per-IP message rate limit applies to website chat", async () => {
+  const key = (await sql`select key from rate_limits where key like 'chat-msg-ip:%' limit 1`)[0]?.key;
+  assert(key, "no IP limit counter recorded");
+  await sql`update rate_limits set count = 30, window_start = now() where key = ${key}`;
+  const fresh = await chatApi("/api/chat/session", { method: "POST", body: {} });
+  const r = await chatApi("/api/chat/messages", { method: "POST", token: fresh.json.token, body: { text: "hello", clientId: "44444444-4444-4444-8444-444444444444" } });
+  assert(r.status === 429 && r.json.error === "rate_limited", `status ${r.status}`);
+  await sql`delete from rate_limits where key = ${key}`;
+});
+await check("dashboard shows website conversations with tags and summary", async () => {
+  const html = await (await get(`/agent-admin/conversations?platform=website`)).text();
+  assert(html.includes("Sara Ahmadi"), "website conversation not listed");
+  const detail = await (await get(`/agent-admin/conversations/${webConv.id}`)).text();
+  assert(detail.includes("sara@example.test") && detail.includes("Summary") && detail.includes("★★★★★"), "details missing");
+  const tag = await submit(`/agent-admin/conversations/${webConv.id}`, 'name="tags"', { tags: "website, Pricing Question" });
+  assert(tag.status < 400, `tag status ${tag.status}`);
+  const tags = (await sql`select tags from conversations where id = ${webConv.id}`)[0].tags;
+  assert(tags.join(",") === "website,pricing-question", JSON.stringify(tags));
+  const filtered = await (await get(`/agent-admin/conversations?tag=pricing-question`)).text();
+  assert(filtered.includes("Sara Ahmadi"), "tag filter failed");
 });
 
 // ── Dashboard features ───────────────────────────────────────────────────────

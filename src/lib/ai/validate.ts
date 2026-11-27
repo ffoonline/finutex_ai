@@ -72,7 +72,7 @@ const SECRET_PATTERNS: { re: RegExp; label: string }[] = [
   { re: /\b\d{6,12}:[A-Za-z0-9_-]{30,}\b/, label: "Telegram bot token" },
   { re: /\bEAA[A-Za-z0-9]{20,}/, label: "Meta access token" },
   { re: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/\S+/i, label: "database URL" },
-  { re: /\b(OPENAI_API_KEY|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_ACCESS_TOKEN|WHATSAPP_APP_SECRET|WHATSAPP_VERIFY_TOKEN|DATABASE_URL|AUTH_SECRET|ADMIN_PASSWORD|CRON_SECRET)\b/, label: "environment variable name" },
+  { re: /\b(OPENAI_API_KEY|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_ACCESS_TOKEN|WHATSAPP_APP_SECRET|WHATSAPP_VERIFY_TOKEN|DATABASE_URL|POSTGRES_URL|POSTGRES_PASSWORD|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET|AUTH_SECRET|ADMIN_PASSWORD|CRON_SECRET)\b/, label: "environment variable name" },
   { re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/, label: "private key" },
 ];
 

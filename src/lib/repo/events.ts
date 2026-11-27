@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "@/lib/db";
 
 type Level = "info" | "warn" | "error";
-export type EventSource = "telegram" | "whatsapp" | "ai" | "auth" | "system" | "knowledge";
+export type EventSource = "telegram" | "whatsapp" | "website" | "ai" | "auth" | "system" | "knowledge";
 
 /** Records an operational event. Never throws — logging must not break message handling. */
 export async function logEvent(
@@ -23,7 +23,7 @@ export async function logEvent(
   if (level === "error") console.error(`[${source}] ${event}: ${message ?? ""}`);
 }
 
-export async function markIntegration(integration: "telegram" | "whatsapp" | "ai" | "database", ok: boolean, error?: string) {
+export async function markIntegration(integration: "telegram" | "whatsapp" | "website" | "ai" | "database", ok: boolean, error?: string) {
   try {
     if (ok) {
       await sql`update integration_settings set last_ok_at = now() where integration = ${integration}`;

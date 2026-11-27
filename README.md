@@ -1,8 +1,9 @@
 # FINUTEX AI Business Agent
 
-A private, self-hosted AI customer-support agent for **FinuTex LLC**, answering customers on
-**WhatsApp (Business Cloud API)** and **Telegram (Bot API)** with **one AI engine, one knowledge
-base, one set of business rules and one admin dashboard** (`/agent-admin`).
+The central AI customer-support engine for **FinuTex LLC**. It answers customers on
+**WhatsApp (Business Cloud API)**, **Telegram (Bot API)** and **live chat on www.finutex.com**
+with **one AI engine, one knowledge base, one set of business rules, one conversation history
+and one admin dashboard** (`/agent-admin`).
 
 It lives in its own repository and deploys as its own Vercel project (for example
 `agent.finutex.com`), so the public website `ffoonline/finutex` (Official Release V7) is not
@@ -12,7 +13,8 @@ Grotesk typography, the FinuTex logo and wordmark, rounded-full navy buttons and
 ```
 WhatsApp ──► /api/webhooks/whatsapp ─┐  verify signature → store (idempotent) → 200 OK
 Telegram ──► /api/webhooks/telegram ─┤
-                                     ▼  after(): runs once the platform already has its 200
+Website  ──► /api/chat/messages ─────┤  signed visitor session · CORS allow-list · spam checks
+ (widget.js on www.finutex.com)      ▼
                          AI engine (src/lib/ai/engine.ts)
    conversation context → knowledge retrieval → business rules → OpenAI (JSON schema)
    → safety validation (retry once → safe fallback) → escalation record → send on the
@@ -33,9 +35,11 @@ Telegram ──► /api/webhooks/telegram ─┤
 | **AI engine** | Fixed core safety rules + admin-editable personality, tone, languages, length, business rules, restricted topics, escalation rules and custom instructions. Strict JSON-schema output with language, customer type, escalation decision, confidence and the knowledge it cited. |
 | **Safety checks on every reply** | Blocks prices/percentages not in the knowledge used, unknown emails/phones/links, claimed affiliation with Google/YouTube/Meta/banks/governments, guaranteed results, leaked keys or instructions, and "a human was notified" claims that are not true. Retries once with the problems listed, then sends a safe "no confirmed information" reply and escalates. |
 | **Human handoff** | Escalates on request, complaints, billing disputes, low confidence, legal/sensitive issues, quotation requests, technical/account issues, blocked replies and provider errors. The customer is told the team was notified **only after the escalation record is stored**. Optional Telegram alert to an admin chat (contains a dashboard link, not the customer's message). AI pauses in that conversation by default. |
-| **Telegram** | Secret-token webhook check, private chats only, `/start` greeting, typing indicator, text-only notice for photos/voice/stickers, duplicate protection, per-customer rate limit, on/off switch. |
+| **Telegram** | Secret-token webhook check, private chats only, `/start` greeting, `/help` in the user's language, typing indicator, text-only notice for photos/voice/stickers, duplicate protection, per-customer rate limit, on/off switch. |
 | **WhatsApp** | Official Cloud API only. GET verification handshake, `X-Hub-Signature-256` check on the raw body, read receipts, delivery statuses (sent → delivered → read, never downgraded; failures logged), 24-hour customer-service window enforced, approved template sending outside the window, duplicate protection, on/off switch. |
-| **Languages** | Dari, Pashto and English (Arabic or Latin script). Replies follow the customer's language; system messages (fallback, escalation, rate limit, unsupported type) are pre-written in all three. |
+| **Website live chat** | Embeddable `widget.js` (no dependencies, Shadow DOM so it can't clash with site styles): floating button, mobile full-screen, FINUTEX palette with light/dark, Dari/Pashto/English interface with right-to-left layout, AI disclosure and privacy notice, typing indicator, history that survives reloads, team replies arriving live, "talk to a person" (name/email only asked there, optional), 1–5 rating, "start a new chat". Backend: signed visitor sessions (nothing is stored until the first message), CORS allow-list, honeypot, per-IP and per-visitor rate limits, duplicate-send protection. Also available full-screen at `/chat`. |
+| **Customers & categorisation** | Per-channel customer identity (Telegram id/username, WhatsApp number, website session + optional name/email), tags with a suggested vocabulary and filtering, staff-only conversation summaries (automatic after an escalation or on demand), customer ratings. |
+| **Languages** | Dari, Pashto and English (Arabic or Latin script). Replies follow the customer's language; system messages (fallback, escalation, rate limit, unsupported type, `/help`) are pre-written in all three. |
 
 ---
 
@@ -63,7 +67,10 @@ src/
     security/  HMAC/signature checks, Postgres rate limiter
   styles/finutex-theme.css        shared FINUTEX palette (keep in sync with the website)
   proxy.ts                        route guard + per-request nonce CSP
-db/migrations/0001_init.sql       schema, indexes, RLS, default AI configuration
+db/migrations/                    0001 schema, RLS, defaults · 0002 website chat, tags, summaries, ratings
+db/setup/                         the same SQL split for the Supabase SQL Editor (01–04, or one file)
+public/widget.js                  embeddable live chat widget
+integrations/finutex-website/     ready-made patch + guide for adding the chat to www.finutex.com
 db/seed/knowledge.json            starting knowledge extracted from finutex.com
 scripts/                          migrate, seed, Telegram webhook, knowledge extraction
 tests/unit, tests/e2e             38 unit tests, 42 end-to-end checks
@@ -88,6 +95,7 @@ integration stays **switched off** until you turn it on in the dashboard.
    - locally: `cp .env.example .env.local`, set `DATABASE_URL`, then
      `npm install && npm run db:migrate && npm run db:seed`.
    Both are safe to re-run; they never duplicate data or overwrite dashboard edits.
+   Already set up from files 01–03? Run [`db/setup/04_website_chat.sql`](db/setup/04_website_chat.sql) for the website chat update.
 3. Once `OPENAI_API_KEY` is set, click **Knowledge base → Re-index knowledge** to build the
    semantic (cross-language) index.
 
@@ -101,13 +109,14 @@ All variables are listed with comments in [`.env.example`](.env.example).
 | Variable | Required | Notes |
 |---|---|---|
 | `APP_BASE_URL` | yes | Public https URL of this deployment, e.g. `https://agent.finutex.com` |
-| `DATABASE_URL`, `DATABASE_SSL` | yes | Supabase transaction pooler URI; `require` |
+| `DATABASE_URL` | yes* | Supabase transaction pooler URI. *Not needed when the Vercel × Supabase integration created `POSTGRES_URL`: the app reads that too and strips its extra parameters. `DATABASE_SSL` is optional (SSL is on by default). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | Owner login. Password ≥ 12 characters. Changing it in Vercel rotates it. |
 | `AUTH_SECRET` | yes | ≥ 32 random characters (`openssl rand -base64 48`) |
 | `OPENAI_API_KEY` | for AI replies | `OPENAI_MODEL` (default `gpt-6-luna`, OpenAI's listed replacement for GPT-4.1 mini, which leaves the API on 14 Jan 2027; any model with structured outputs works), `OPENAI_EMBEDDING_MODEL` (default `text-embedding-3-small`) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | for Telegram | `TELEGRAM_ADMIN_CHAT_ID` optional, for escalation alerts |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | for WhatsApp | `META_GRAPH_API_VERSION` (default `v23.0`) |
 | `CRON_SECRET` | recommended | Protects the daily maintenance job |
+| `CHAT_ALLOWED_ORIGINS` | optional | Sites allowed to embed the chat. Default `https://www.finutex.com,https://finutex.com` |
 
 Secrets exist only as server environment variables. They are never stored in the database, never
 sent to the browser, never placed in the AI prompt, and the dashboard shows only their last four
@@ -165,7 +174,15 @@ are sent only within 24 hours of the customer's last message; after that the con
 offers an **approved template** (create templates in WhatsApp Manager). There is no WhatsApp Web
 automation, scraping or QR-code login anywhere in this project.
 
-### 7. Before going live
+### 7. Website live chat
+
+1. Switch on **Integrations → Website live chat**. Try it at `https://<agent-host>/chat`.
+2. To show the chat button on www.finutex.com, follow
+   [`integrations/finutex-website/README.md`](integrations/finutex-website/README.md): one new
+   component, two small edits and `NEXT_PUBLIC_FINUTEX_CHAT_URL` in the website's Vercel project.
+   The patch is prepared but not applied to the website repository.
+
+### 8. Before going live
 
 1. Review **Knowledge base**: the seeded entries mirror finutex.com. Add anything customers ask
    that the site doesn't cover. Add Dari/Pashto keywords for important entries.
@@ -173,7 +190,7 @@ automation, scraping or QR-code login anywhere in this project.
    filtering and escalation rules from the brief).
 3. Use **Test console** with real questions in all three languages: it shows the reply, the
    escalation decision and exactly which knowledge was used, and sends nothing.
-4. Switch on Telegram and/or WhatsApp.
+4. Switch on Telegram, WhatsApp and/or website live chat.
 
 ---
 
@@ -187,7 +204,7 @@ automation, scraping or QR-code login anywhere in this project.
 | 6 Business rules | `lib/ai/prompt.ts` (fixed `CORE_RULES` + `ai_config`) |
 | 7 Generate | `lib/ai/openai.ts` (structured outputs) |
 | 8 Validate | `lib/ai/validate.ts` (retry once → safe fallback + escalation) |
-| 9 Send on the original platform | `lib/channels/deliver.ts` |
+| 9 Send on the original platform (website: returned to the widget / picked up by its poll) | `lib/channels/deliver.ts` |
 | 10 Store conversation and reply (with real delivery status) | `repo/conversations.ts` |
 | 11 Record errors and events | `repo/events.ts`, Activity log page |
 
@@ -208,24 +225,33 @@ per-customer rate limit (12 messages / 5 min; one polite notice, then silence).
   `no-referrer`, `noindex`, `no-store` on admin pages.
 - Prompt-injection defence: customer text is sanitised and fenced, override attempts are flagged
   to the model and logged, and outgoing replies are checked for leaked instructions or secrets.
+- Privacy: payment-card numbers are masked before text is sent to the AI provider; logs record
+  message types and event names, not message content; the website chat asks for a name or email
+  only when the visitor requests a person.
+- Website chat API: visitor tokens are HMAC-signed and only open their own conversation; only
+  allow-listed origins get CORS access; visitors never see internal metadata.
 - Audit log of every admin action; event log of webhook, AI, delivery and safety events.
 - Minimal personal data: platform id, display name/username or phone number, and messages.
 
 ## Testing
 
 ```bash
-npm run typecheck && npm run lint && npm test     # 38 unit tests
+npm run typecheck && npm run lint && npm test     # 46 unit tests
 npm run build
 E2E_DATABASE_URL=postgres://…/throwaway_db npm run test:e2e   # wipes that database!
 ```
 
 The end-to-end suite runs the production build against a real PostgreSQL database with local
-mocks standing in for OpenAI, Telegram and Meta. Its 42 checks cover authentication, route
+mocks standing in for OpenAI, Telegram and Meta, connecting through a Supabase-style
+`POSTGRES_URL`. Its 60 checks cover authentication, route
 protection, CSRF, security headers, webhook verification, duplicates, knowledge-grounded replies,
 Dari replies, invented-price correction, safety fallback, prompt injection, escalation and pause,
 manual replies, take over/resume/resolve, provider outage, failed delivery, rate limiting, the
 WhatsApp 24-hour window and templates, platform switches, knowledge CRUD, AI instructions,
-connection tests, the cron secret and sign-out. Real-provider behaviour still needs your
+connection tests, the cron secret, sign-out, `/help`, card-number masking, token usage,
+escalation summaries, and the website chat (offline state, CORS allow-list, signed sessions,
+forged tokens, AI replies, duplicate sends, spam, history isolation between visitors, team
+replies, "talk to a person", ratings, rate limits, tags). Real-provider behaviour still needs your
 credentials: use **Test connection** and the **Test console** after configuring them.
 
 ## Maintenance notes

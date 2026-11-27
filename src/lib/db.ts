@@ -12,7 +12,7 @@ const globalForDb = globalThis as unknown as { __finutexSql?: Sql };
 
 export class DatabaseNotConfiguredError extends Error {
   constructor() {
-    super("DATABASE_URL is not configured");
+    super("DATABASE_URL / POSTGRES_URL is not configured");
   }
 }
 

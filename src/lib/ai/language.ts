@@ -93,6 +93,16 @@ export const SYSTEM_TEXT = {
     fa: "پیام‌ها را خیلی سریع می‌فرستید. لطفاً چند لحظه صبر کنید و دوباره امتحان کنید.",
     ps: "تاسو پیغامونه ډېر ژر لېږئ. مهرباني وکړئ یوه شېبه صبر وکړئ او بیا هڅه وکړئ.",
   },
+  help: {
+    en: "I'm the FINUTEX AI assistant. Ask me about our services, YouTube packages, pricing, policies or how to get started. You can write in Dari, Pashto or English. If you'd like to talk to a FINUTEX team member, just say so.",
+    fa: "من دستیار هوش مصنوعی فینوتکس هستم. دربارهٔ خدمات، پکیج‌های یوتیوب، قیمت‌ها، پالیسی‌ها یا شروع کار از من بپرسید. می‌توانید به دری، پشتو یا انگلیسی بنویسید. اگر می‌خواهید با یکی از همکاران فینوتکس صحبت کنید، فقط بنویسید.",
+    ps: "زه د فینوتکس د مصنوعي ځیرکتیا مرستیال یم. زموږ د خدماتو، یوټیوب پکېجونو، بیو، پالیسیو یا د کار د پیل په اړه پوښتنه وکړئ. په دري، پښتو یا انګلیسي لیکلی شئ. که غواړئ د فینوتکس له یوه همکار سره خبرې وکړئ، یوازې ولیکئ.",
+  },
+  alreadyEscalated: {
+    en: "Your request is already with the FINUTEX team. A team member will reply here.",
+    fa: "درخواست شما قبلاً به تیم فینوتکس رسیده است. یکی از همکاران ما در همین‌جا پاسخ می‌دهد.",
+    ps: "ستاسو غوښتنه مخکې د فینوتکس ټیم ته رسېدلې ده. زموږ یو همکار به همدلته ځواب درکړي.",
+  },
   technicalProblem: {
     en: "Sorry, I'm having a technical problem right now.",
     fa: "متأسفم، فعلاً یک مشکل تخنیکی دارم.",

@@ -7,7 +7,7 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 export type LoginCheck = { ok: true; adminId: string } | { ok: false; reason: "not_configured" | "invalid" };
 
 export function loginConfigProblem(): string | null {
-  if (!env.databaseUrl()) return "DATABASE_URL is not set.";
+  if (!env.databaseUrl()) return "DATABASE_URL (or POSTGRES_URL from the Supabase integration) is not set.";
   if (!env.adminEmail() || !env.adminPassword()) return "ADMIN_EMAIL and ADMIN_PASSWORD are not set.";
   if (env.adminPassword().length < 12) return "ADMIN_PASSWORD must be at least 12 characters.";
   if (env.authSecret().length < 32) return "AUTH_SECRET must be at least 32 characters.";

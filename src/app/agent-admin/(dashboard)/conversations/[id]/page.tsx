@@ -18,6 +18,7 @@ import { SubmitButton } from "@/components/admin/submit-button";
 import { Panel, PanelBody, PanelHeader, Notice } from "@/components/ui/panel";
 import { Badge } from "@/components/ui/badge";
 import { Composer } from "./composer";
+import { SummarizeButton, TagsForm } from "./tools";
 
 export const metadata: Metadata = { title: "Conversation" };
 
@@ -57,7 +58,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   if (conversation.unread_count) await markConversationRead(id);
 
   const openEscalations = escalations.filter((e) => e.status !== "resolved");
-  const windowOpen = conversation.platform === "telegram" || insideServiceWindow(conversation.last_inbound_at);
+  const windowOpen = conversation.platform !== "whatsapp" || insideServiceWindow(conversation.last_inbound_at);
   const aiState = conversation.human_takeover ? "Team has taken over" : conversation.ai_paused ? "AI paused" : "AI answering";
 
   return (
@@ -73,11 +74,12 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-lg font-semibold">{conversation.customer_name ?? conversation.customer_handle ?? "Unknown customer"}</h1>
+                  <h1 className="truncate text-lg font-semibold">{conversation.customer_name ?? conversation.customer_handle ?? (conversation.platform === "website" ? "Website visitor" : "Unknown customer")}</h1>
                   <PlatformBadge platform={conversation.platform} />
                   <ConversationStatusBadge status={conversation.status} />
                 </div>
-                <p className="mt-0.5 font-mono text-xs text-muted-foreground">{conversation.customer_handle ?? conversation.external_chat_id}</p>
+                <p className="mt-0.5 font-mono text-xs text-muted-foreground">{conversation.customer_email ?? conversation.customer_handle ?? conversation.external_chat_id}</p>
+                {conversation.tags.length ? <div className="mt-1.5 flex flex-wrap gap-1">{conversation.tags.map((t) => <Link key={t} href={`/agent-admin/conversations?tag=${encodeURIComponent(t)}`} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">#{t}</Link>)}</div> : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {conversation.human_takeover ? (
@@ -171,6 +173,9 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             <PanelHeader title="Details" />
             <PanelBody className="grid gap-2.5 text-[13px]">
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">AI</span><span className="font-medium">{aiState}</span></div>
+              {conversation.customer_email ? (
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Email</span><a className="truncate text-accent-ink hover:underline" href={`mailto:${conversation.customer_email}`}>{conversation.customer_email}</a></div>
+              ) : null}
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Language</span><span>{conversation.language ? languageName(conversation.language) : "—"}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Customer type</span><span className="text-right">{intentLabel(conversation.intent)}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Started</span><span>{formatDateTime(conversation.created_at)}</span></div>
@@ -178,7 +183,24 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
               {conversation.platform === "whatsapp" ? (
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">24-hour window</span><span>{windowOpen ? <Badge tone="success">Open</Badge> : <Badge tone="warning">Closed</Badge>}</span></div>
               ) : null}
+              {conversation.rating ? (
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Customer rating</span><span title={conversation.rating_comment ?? undefined}>{"★".repeat(conversation.rating)}<span className="text-border">{"★".repeat(5 - conversation.rating)}</span></span></div>
+              ) : null}
+              {conversation.rating_comment ? <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs" dir="auto">“{conversation.rating_comment}”</p> : null}
             </PanelBody>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Summary" description={conversation.summary_at ? `Updated ${timeAgo(conversation.summary_at)} · staff only` : "Staff only — never shown to the customer"} />
+            <PanelBody className="grid gap-3">
+              {conversation.summary ? <p className="text-[13px] leading-6">{conversation.summary}</p> : <p className="text-[13px] text-muted-foreground">Written automatically when the AI escalates, or on demand.</p>}
+              <SummarizeButton conversationId={id} hasSummary={Boolean(conversation.summary)} />
+            </PanelBody>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Tags" description="Categorise the conversation for search and reporting" />
+            <PanelBody><TagsForm conversationId={id} tags={conversation.tags} /></PanelBody>
           </Panel>
 
           <Panel>

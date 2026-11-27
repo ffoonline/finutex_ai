@@ -1,4 +1,5 @@
 import "server-only";
+import { normalizeDatabaseUrl, resolveDatabaseUrl } from "@/lib/db-url";
 
 /**
  * Server-only access to environment variables. Nothing in this file may be imported by a
@@ -11,8 +12,21 @@ function read(name: string): string {
 
 export const env = {
   appBaseUrl: () => read("APP_BASE_URL").replace(/\/$/, ""),
-  databaseUrl: () => read("DATABASE_URL"),
-  databaseSsl: () => (read("DATABASE_SSL") || "require") !== "disable",
+  /** DATABASE_URL, or POSTGRES_URL / POSTGRES_PRISMA_URL from the Vercel × Supabase integration. */
+  databaseUrl: () => {
+    const found = resolveDatabaseUrl(process.env);
+    return found ? normalizeDatabaseUrl(found.value).url : "";
+  },
+  databaseUrlKey: () => resolveDatabaseUrl(process.env)?.key ?? null,
+  databaseRawUrl: () => resolveDatabaseUrl(process.env)?.value ?? "",
+  /** Explicit DATABASE_SSL wins; otherwise the URL's sslmode; otherwise SSL is required. */
+  databaseSsl: () => {
+    const explicit = read("DATABASE_SSL");
+    if (explicit) return explicit !== "disable";
+    const found = resolveDatabaseUrl(process.env);
+    const fromUrl = found ? normalizeDatabaseUrl(found.value).sslFromUrl : null;
+    return fromUrl ?? true;
+  },
 
   adminEmail: () => read("ADMIN_EMAIL").toLowerCase(),
   adminPassword: () => process.env.ADMIN_PASSWORD ?? "",
@@ -33,19 +47,27 @@ export const env = {
   whatsappPhoneNumberId: () => read("WHATSAPP_PHONE_NUMBER_ID"),
   whatsappVerifyToken: () => read("WHATSAPP_VERIFY_TOKEN"),
   whatsappAppSecret: () => read("WHATSAPP_APP_SECRET"),
-  graphApiVersion: () => read("META_GRAPH_API_VERSION") || "v23.0",
+  graphApiVersion: () => read("META_GRAPH_API_VERSION") || read("WHATSAPP_API_VERSION") || "v23.0",
   /** Overridable for tests only. */
   graphApiBase: () => (read("META_GRAPH_API_BASE") || "https://graph.facebook.com").replace(/\/$/, ""),
 
   cronSecret: () => read("CRON_SECRET"),
+
+  /** Sites allowed to embed the live chat widget (comma-separated origins). */
+  chatAllowedOrigins: () =>
+    (read("CHAT_ALLOWED_ORIGINS") || "https://www.finutex.com,https://finutex.com")
+      .split(",")
+      .map((o) => o.trim().replace(/\/$/, ""))
+      .filter(Boolean),
 };
 
-export type IntegrationId = "telegram" | "whatsapp" | "ai" | "database";
+export type IntegrationId = "telegram" | "whatsapp" | "website" | "ai" | "database";
 
 /** Which required variables are missing for each integration. */
 export function missingConfig(id: IntegrationId): string[] {
   const required: Record<IntegrationId, [string, () => string][]> = {
-    database: [["DATABASE_URL", env.databaseUrl]],
+    database: [["DATABASE_URL (or POSTGRES_URL)", env.databaseUrl]],
+    website: [["AUTH_SECRET (32+ characters)", () => (env.authSecret().length >= 32 ? "ok" : "")]],
     ai: [["OPENAI_API_KEY", env.openaiKey]],
     telegram: [
       ["TELEGRAM_BOT_TOKEN", env.telegramToken],
