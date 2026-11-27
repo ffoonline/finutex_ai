@@ -1,10 +1,11 @@
 import "server-only";
 import postgres from "postgres";
 import { env } from "@/lib/env";
+import { POSTGRES_POOL_OPTIONS } from "@/lib/db-options";
 
 /**
- * One small connection pool per serverless instance. `prepare: false` keeps it compatible
- * with Supabase's transaction pooler (PgBouncer, port 6543).
+ * One small connection pool per serverless instance. Conservative pipeline and timeout
+ * settings keep it compatible with Supabase's transaction pooler (port 6543).
  */
 type Sql = ReturnType<typeof postgres>;
 
@@ -20,12 +21,20 @@ export function getSql(): Sql {
   if (globalForDb.__finutexSql) return globalForDb.__finutexSql;
   const url = env.databaseUrl();
   if (!url) throw new DatabaseNotConfiguredError();
+  const maxConnections = Number(process.env.DATABASE_POOL_MAX ?? POSTGRES_POOL_OPTIONS.max);
+  console.info("[db] PostgreSQL client initialized", {
+    connectionVariable: env.databaseUrlKey(),
+    ssl: env.databaseSsl() ? "required" : "disabled",
+    maxConnections,
+    connectTimeoutSeconds: POSTGRES_POOL_OPTIONS.connect_timeout,
+    queueTimeoutSeconds: POSTGRES_POOL_OPTIONS.queue_timeout,
+    queryTimeoutSeconds: POSTGRES_POOL_OPTIONS.query_timeout,
+    maxPipeline: POSTGRES_POOL_OPTIONS.max_pipeline,
+  });
   const sql = postgres(url, {
+    ...POSTGRES_POOL_OPTIONS,
+    max: maxConnections,
     ssl: env.databaseSsl() ? "require" : false,
-    max: Number(process.env.DATABASE_POOL_MAX ?? 3),
-    idle_timeout: 20,
-    connect_timeout: 10,
-    prepare: false,
     onnotice: () => {},
     transform: { undefined: null },
   });

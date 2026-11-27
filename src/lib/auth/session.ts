@@ -6,6 +6,7 @@ import { sql } from "@/lib/db";
 import { env } from "@/lib/env";
 import { hmacSha256Hex, randomToken } from "@/lib/security/crypto";
 import { LOGIN_PATH, SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/auth/constants";
+import { authStage } from "@/lib/auth/diagnostics";
 
 export type AdminSession = { sessionId: string; adminId: string; email: string };
 
@@ -26,9 +27,9 @@ export async function requestMeta() {
 export async function createSession(adminId: string) {
   const token = randomToken(32);
   const meta = await requestMeta();
-  await sql`
+  await authStage("session.create_insert", () => sql`
     insert into admin_sessions (admin_id, token_hash, expires_at, ip, user_agent)
-    values (${adminId}, ${tokenHash(token)}, now() + make_interval(secs => ${SESSION_TTL_SECONDS}), ${meta.ip}, ${meta.userAgent})`;
+    values (${adminId}, ${tokenHash(token)}, now() + make_interval(secs => ${SESSION_TTL_SECONDS}), ${meta.ip}, ${meta.userAgent})`);
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -50,14 +51,14 @@ export const getSession = cache(async (): Promise<AdminSession | null> => {
   } catch {
     return null;
   }
-  const rows = await sql<{ session_id: string; admin_id: string; email: string; last_seen_at: Date }[]>`
+  const rows = await authStage("session.lookup", () => sql<{ session_id: string; admin_id: string; email: string; last_seen_at: Date }[]>`
     select s.id as session_id, s.admin_id, u.email, s.last_seen_at
     from admin_sessions s join admin_users u on u.id = s.admin_id
-    where s.token_hash = ${hash} and s.revoked_at is null and s.expires_at > now()`;
+    where s.token_hash = ${hash} and s.revoked_at is null and s.expires_at > now()`);
   const row = rows[0];
   if (!row) return null;
   if (Date.now() - new Date(row.last_seen_at).getTime() > 5 * 60_000) {
-    await sql`update admin_sessions set last_seen_at = now() where id = ${row.session_id}`;
+    await authStage("session.activity_update", () => sql`update admin_sessions set last_seen_at = now() where id = ${row.session_id}`);
   }
   return { sessionId: row.session_id, adminId: row.admin_id, email: row.email };
 });
@@ -74,7 +75,7 @@ export async function destroySession() {
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) {
     try {
-      await sql`update admin_sessions set revoked_at = now() where token_hash = ${tokenHash(token)}`;
+      await authStage("session.revoke", () => sql`update admin_sessions set revoked_at = now() where token_hash = ${tokenHash(token)}`);
     } catch {
       // ignore
     }
