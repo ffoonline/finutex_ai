@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@import "../styles/finutex-theme.css";
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Inter Variable", "Vazirmatn Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Space Grotesk Variable", "Inter Variable", "Vazirmatn Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-surface: var(--surface);
+  --color-card: var(--surface);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--text-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-on-primary-accent: var(--on-primary-accent);
+  --color-secondary-brand: var(--secondary-brand);
+  --color-secondary-brand-hover: var(--secondary-brand-hover);
+  --color-cyan: var(--cyan);
+  --color-glow: var(--glow);
+  --color-dark-surface: var(--dark-surface);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+
+  --color-palette-primary: var(--palette-primary);
+  --color-palette-secondary: var(--palette-secondary);
+  --color-palette-cyan: var(--palette-cyan);
+  --color-palette-cyan-light: var(--palette-cyan-light);
+
+  --radius-sm: calc(var(--radius) * 0.65);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.2);
+  --radius-2xl: calc(var(--radius) * 1.5);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { @apply font-sans; scrollbar-color: var(--border) var(--bg); }
+  body { @apply bg-background text-foreground antialiased; min-width: 320px; }
+  h1, h2, h3, h4 { @apply font-heading text-foreground tracking-tight; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--accent); color: var(--on-accent); }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  button, input, select, textarea { font: inherit; }
+  [dir="rtl"] { unicode-bidi: plaintext; }
+}
+
+@layer components {
+  .eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-muted); }
+  .panel { position: relative; min-width: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.2); background: var(--surface); box-shadow: var(--shadow-card); }
+  .blue-rule { height: 2px; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--glow), transparent); }
+  .tech-grid { background-image: linear-gradient(color-mix(in srgb, var(--text) 3%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--text) 3%, transparent) 1px, transparent 1px); background-size: 52px 52px; mask-image: linear-gradient(to bottom, black, transparent 88%); }
+  .live-dot { animation: fx-live 2.4s ease-in-out infinite; }
+  .nav-link[aria-current="page"] { background: var(--accent-soft); color: var(--text); }
+  .nav-link[aria-current="page"] svg { color: var(--accent-ink); }
+  .bubble-customer { background: var(--surface); border: 1px solid var(--border); }
+  .bubble-ai { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); }
+  .bubble-admin { background: var(--dark-surface); color: #fff; border: 1px solid var(--dark-surface); }
+  .bubble-system { background: transparent; border: 1px dashed var(--border); color: var(--text-muted); }
+}
+
+@keyframes fx-live { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

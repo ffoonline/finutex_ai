@@ -1,0 +1,84 @@
+/*
+ * FINUTEX shared theme — the same palette and semantic tokens as the public website
+ * (ffoonline/finutex → src/app/globals.css). Keep the hex values in sync with the site:
+ * if the brand palette changes there, copy the `--palette-*` block here.
+ */
+
+:root {
+  color-scheme: light;
+  /* FinuTex brand palette — matches the geometric logo (black / deep blue / cyan) */
+  --palette-primary: #0b1d36;
+  --palette-primary-dark: #071422;
+  --palette-secondary: #0077b6;
+  --palette-cyan: #00c4e0;
+  --palette-cyan-light: #7de3f4;
+  --palette-background: #f8fbfc;
+  --palette-surface: #ffffff;
+  --palette-text: #0d1b2a;
+  --palette-text-secondary: #3d5a73;
+  --palette-border: #e2ebf0;
+
+  --bg: var(--palette-background);
+  --surface: var(--palette-surface);
+  --border: var(--palette-border);
+  --text: var(--palette-text);
+  --text-muted: var(--palette-text-secondary);
+  --primary: var(--palette-primary);
+  --primary-hover: var(--palette-primary-dark);
+  --primary-foreground: #ffffff;
+  --secondary-brand: var(--palette-secondary);
+  --secondary-brand-hover: #005f92;
+  --accent: var(--palette-secondary);
+  --accent-ink: #016da7;
+  --accent-hover: #005f92;
+  --accent-soft: #e6f7fb;
+  --accent-on-dark: var(--palette-cyan-light);
+  --on-accent: #ffffff;
+  --on-primary-accent: var(--palette-cyan-light);
+  --cyan: var(--palette-cyan);
+  --glow: var(--palette-cyan);
+  --dark-surface: var(--palette-primary);
+  --muted: #eef4f7;
+  --input: #7a93a8;
+  --ring: var(--palette-secondary);
+  --success: #267565;
+  --success-soft: #e5f3ef;
+  --warning: #8a5300;
+  --warning-soft: #fdf3e1;
+  --destructive: #b42318;
+  --destructive-soft: #fdecea;
+  --radius: 0.75rem;
+  --shadow-card: 0 12px 32px -18px rgb(11 29 54 / 18%);
+  --shadow-card-hover: 0 18px 40px -20px rgb(11 29 54 / 24%), 0 0 0 1px rgb(0 196 224 / 10%);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: var(--palette-primary-dark);
+  --surface: var(--palette-primary);
+  --border: #1f3a56;
+  --text: #eef5f8;
+  --text-muted: #a9c1d2;
+  --primary: var(--palette-background);
+  --primary-hover: var(--palette-cyan-light);
+  --primary-foreground: var(--palette-primary);
+  --secondary-brand: var(--palette-secondary);
+  --secondary-brand-hover: #0a86c7;
+  --accent: var(--palette-cyan);
+  --accent-ink: var(--palette-cyan-light);
+  --accent-hover: #a6eef9;
+  --accent-soft: #0f2e47;
+  --on-accent: var(--palette-primary-dark);
+  --on-primary-accent: var(--palette-secondary);
+  --muted: #11283f;
+  --input: #5a7a93;
+  --ring: var(--palette-cyan);
+  --success: #7bcbb5;
+  --success-soft: #0f3a33;
+  --warning: #f3c37a;
+  --warning-soft: #3a2a10;
+  --destructive: #ff8d82;
+  --destructive-soft: #3d1714;
+  --shadow-card: 0 16px 36px -22px rgb(0 0 0 / 55%);
+  --shadow-card-hover: 0 20px 42px -22px rgb(0 0 0 / 68%), 0 0 0 1px rgb(0 196 224 / 16%);
+}

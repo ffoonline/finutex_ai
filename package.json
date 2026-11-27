@@ -1,0 +1,45 @@
+{
+  "name": "finutex-ai-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FINUTEX AI Business Agent — WhatsApp + Telegram customer support with a shared knowledge base and a private admin dashboard.",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"tests/unit/**/*.test.ts\"",
+    "test:e2e": "node tests/e2e/run-e2e.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed.mjs",
+    "telegram:webhook": "node scripts/telegram-webhook.mjs",
+    "knowledge:extract": "TSX_TSCONFIG_PATH=../finutex/tsconfig.json tsx scripts/extract-site-knowledge.ts ../finutex"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/space-grotesk": "^5.3.0",
+    "@fontsource-variable/vazirmatn": "^5.3.0",
+    "lucide-react": "^1.82.0",
+    "next": "^16.4.6",
+    "postgres": "^4.1.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
