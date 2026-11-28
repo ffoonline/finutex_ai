@@ -7,6 +7,8 @@
  *   data-position     right | left (default: right)
  *   data-mode         float | page (page = full-size chat, no launcher)
  *   data-privacy-url  Privacy policy link (default: https://www.finutex.com/privacy-policy)
+ * API: window.FinutexChat.open() / .close(); .enabled is true/false once the config has loaded,
+ *      announced by the window event "finutex-chat:ready" (detail: { enabled }).
  * No API keys live here: all AI work happens on the FINUTEX server.
  */
 (function () {
@@ -492,14 +494,19 @@
     document.body.appendChild(host);
     api("/api/chat/config", { auth: false })
       .then(function (res) {
+        ready(!!res.enabled);
         if (!res.enabled) return;
         host.hidden = false;
         if (MODE === "page" || data.open === "true") open();
       })
-      .catch(function () { /* stay hidden: the website is unaffected */ });
+      .catch(function () { ready(false); /* stay hidden: the website is unaffected */ });
   }
+  // Lets the host page show or hide its own "Live chat" buttons (window event "finutex-chat:ready").
+  function ready(enabled) {
+    window.FinutexChat.enabled = enabled;
+    try { window.dispatchEvent(new CustomEvent("finutex-chat:ready", { detail: { enabled: enabled } })); } catch { /* old browsers */ }
+  }
+  window.FinutexChat = { open: open, close: close, enabled: undefined };
   if (document.body) mount();
   else document.addEventListener("DOMContentLoaded", mount);
-
-  window.FinutexChat = { open: open, close: close };
 })();

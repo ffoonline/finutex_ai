@@ -82,6 +82,7 @@ function Card({
         <div className="grid gap-1 text-xs text-muted-foreground">
           <span>Last success: {formatDateTime(state.lastOkAt)}</span>
           {state.lastError ? <span className="text-destructive">Last error ({formatDateTime(state.lastErrorAt)}): {state.lastError}</span> : null}
+          {state.hint ? <span className="rounded-lg border border-border bg-muted px-3 py-2 text-foreground">How to fix: {state.hint}</span> : null}
         </div>
       </div>
       <div className="border-t border-border px-5 py-3">
