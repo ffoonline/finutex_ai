@@ -281,6 +281,48 @@ async function main() {
     });
   }
 
+  // Fixed-price packages (website /build and /pricing).
+  type WebsitePackage = { id: string; title: string; price: string; summary: string; includes: readonly string[] };
+  for (const pkg of (content.WEBSITE_PACKAGES ?? []) as readonly WebsitePackage[]) {
+    entries.push({
+      slug: `package-${pkg.id}`,
+      category: "website_services",
+      kind: "pricing",
+      title: `${pkg.title} — ${pkg.price} (fixed price)`,
+      content: [
+        `${pkg.title}: ${pkg.price} fixed price.`,
+        pkg.summary,
+        `Includes:\n${list(pkg.includes)}`,
+        content.PACKAGE_NOTE,
+        `Order or see all packages: ${SITE}/build`,
+      ].join("\n"),
+      keywords: [pkg.title.toLowerCase(), "package", "fixed price", "پکیج", ...KW.price, ...KW.website],
+      source_url: `${SITE}/build#${pkg.id}`,
+      priority: 7,
+    });
+  }
+  type AgentPackage = { id: string; title: string; price: string; channels: string };
+  const agentPackages = (content.AI_AGENT_PACKAGES ?? []) as readonly AgentPackage[];
+  if (agentPackages.length) {
+    entries.push({
+      slug: "package-ai-agents",
+      category: "pricing",
+      kind: "pricing",
+      title: "AI agent support packages — WhatsApp, Telegram and website live chat (fixed prices)",
+      content: [
+        "FINUTEX AI customer-support agent packages (fixed prices):",
+        list(agentPackages.map((pkg) => `${pkg.title} (${pkg.channels}): ${pkg.price}`)),
+        `Every AI agent includes:\n${list(content.AI_AGENT_FEATURES ?? [])}`,
+        "Built on the same AI agent FINUTEX uses for its own customers.",
+        content.PACKAGE_NOTE,
+        `Order or see all packages: ${SITE}/build`,
+      ].join("\n"),
+      keywords: ["ai agent", "chatbot", "bot", "whatsapp", "telegram", "live chat", "ربات", "چت بات", "واتساپ", "تلگرام", "ټلګرام", ...KW.price, ...KW.ai],
+      source_url: `${SITE}/build#agent-all`,
+      priority: 7,
+    });
+  }
+
   entries.push({
     slug: "pricing-general-rules",
     category: "pricing",
@@ -391,6 +433,7 @@ async function main() {
       `Work / success stories: ${SITE}/success-stories`,
       `About: ${SITE}/about`,
       `Pricing: ${SITE}/pricing`,
+      `Let's Build — fixed-price website and AI agent packages: ${SITE}/build`,
       `Creators Hub (YouTube services): ${SITE}/creators-hub`,
       `FAQ: ${SITE}/faq`,
       `Contact: ${SITE}/contact`,
