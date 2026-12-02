@@ -281,47 +281,65 @@ async function main() {
     });
   }
 
-  // Fixed-price packages (website /build and /pricing).
-  type WebsitePackage = { id: string; title: string; price: string; summary: string; includes: readonly string[] };
-  for (const pkg of (content.WEBSITE_PACKAGES ?? []) as readonly WebsitePackage[]) {
+  // Official fixed-price offers (website /build, /creators-hub and /pricing), from src/lib/catalog/offers.ts.
+  const offers = await load("lib/catalog/offers.ts");
+  const usd = offers.usd as (c: number) => string;
+  const payNote = `Payment: only via ${(offers.PAYMENT_METHODS as { name: string }[]).map((m) => m.name).join(" or ")} to FinuTex's official number ${offers.PAYMENT_CONTACT.display}, quoting the request reference; confirm on the same number (call or WhatsApp).`;
+  entries.push({
+    slug: "package-lets-build",
+    category: "website_services",
+    kind: "pricing",
+    title: "Let's BUILD — Business Website, Online Store and add-ons (fixed prices)",
+    content: [
+      `${offers.BUSINESS_WEBSITE.title}: ${usd(offers.BUSINESS_WEBSITE.cents)}, ${offers.BUSINESS_WEBSITE.delivery} delivery. Includes: ${offers.BUSINESS_WEBSITE.features.join("; ")}.`,
+      `${offers.ONLINE_STORE.title}: ${usd(offers.ONLINE_STORE.cents)}, ${offers.ONLINE_STORE.delivery} delivery. Includes: ${offers.ONLINE_STORE.features.join("; ")}.`,
+      `Online Store add-ons: ${(offers.STORE_ADDONS as { title: string; cents: number }[]).map((a) => `${a.title} +${usd(a.cents)}`).join("; ")}.`,
+      `${offers.BUILD_UPFRONT_PERCENT}% of the one-time total is paid before work starts, the balance before handover. Domain, email and hosting are included for the first year.`,
+      payNote,
+      `Build and order: ${SITE}/build`,
+    ].join("\n"),
+    keywords: ["website", "store", "online store", "ecommerce", "package", "build", "stripe", "پکیج", "فروشگاه", ...KW.price, ...KW.website],
+    source_url: `${SITE}/build`,
+    priority: 7,
+  });
+  entries.push({
+    slug: "package-ai-agents",
+    category: "pricing",
+    kind: "pricing",
+    title: "Business AI Agents — Website, Telegram and WhatsApp (fixed prices)",
+    content: [
+      `Setup: ${(offers.AI_AGENTS as { title: string; cents: number }[]).map((a) => `${a.title} ${usd(a.cents)}`).join("; ")}. All three (All-in-One Bundle): ${usd(offers.AGENT_BUNDLE.cents)}.`,
+      `Ongoing fee: ${usd(offers.AGENT_MONTHLY_CENTS)} per month per active agent, starting after delivery.`,
+      `${offers.AGENT_PROCESSING} processing (for one or all agents) and ${offers.AGENT_FREE_SUPPORT} of free support.`,
+      payNote,
+      `Build and order: ${SITE}/build`,
+    ].join("\n"),
+    keywords: ["ai agent", "chatbot", "bot", "whatsapp", "telegram", "live chat", "ربات", "چت بات", "واتساپ", "تلگرام", ...KW.price, ...KW.ai],
+    source_url: `${SITE}/build`,
+    priority: 7,
+  });
+  for (const svc of offers.CREATOR_SERVICES as { code: string; title: string; titleFa: string; priceHeadline: string; priceDetail: string; summary: string; deliverables: string[]; conditions: string[] }[]) {
     entries.push({
-      slug: `package-${pkg.id}`,
-      category: "website_services",
+      slug: `creator-service-${svc.code}`,
+      category: "youtube_services",
       kind: "pricing",
-      title: `${pkg.title} — ${pkg.price} (fixed price)`,
-      content: [
-        `${pkg.title}: ${pkg.price} fixed price.`,
-        pkg.summary,
-        `Includes:\n${list(pkg.includes)}`,
-        content.PACKAGE_NOTE,
-        `Order or see all packages: ${SITE}/build`,
-      ].join("\n"),
-      keywords: [pkg.title.toLowerCase(), "package", "fixed price", "پکیج", ...KW.price, ...KW.website],
-      source_url: `${SITE}/build#${pkg.id}`,
+      title: `${svc.title} (${svc.titleFa}) — ${svc.priceHeadline}`,
+      content: [`${svc.title} — ${svc.priceHeadline} ${svc.priceDetail}.`, svc.summary, `Includes:\n${list(svc.deliverables)}`, `Conditions:\n${list(svc.conditions)}`, payNote, `Request: ${SITE}/creators-hub#${svc.code}`].join("\n"),
+      keywords: [svc.title.toLowerCase(), "creator", "service", ...KW.price, ...KW.youtube],
+      source_url: `${SITE}/creators-hub#${svc.code}`,
       priority: 7,
     });
   }
-  type AgentPackage = { id: string; title: string; price: string; channels: string };
-  const agentPackages = (content.AI_AGENT_PACKAGES ?? []) as readonly AgentPackage[];
-  if (agentPackages.length) {
-    entries.push({
-      slug: "package-ai-agents",
-      category: "pricing",
-      kind: "pricing",
-      title: "AI agent support packages — WhatsApp, Telegram and website live chat (fixed prices)",
-      content: [
-        "FINUTEX AI customer-support agent packages (fixed prices):",
-        list(agentPackages.map((pkg) => `${pkg.title} (${pkg.channels}): ${pkg.price}`)),
-        `Every AI agent includes:\n${list(content.AI_AGENT_FEATURES ?? [])}`,
-        "Built on the same AI agent FINUTEX uses for its own customers.",
-        content.PACKAGE_NOTE,
-        `Order or see all packages: ${SITE}/build`,
-      ].join("\n"),
-      keywords: ["ai agent", "chatbot", "bot", "whatsapp", "telegram", "live chat", "ربات", "چت بات", "واتساپ", "تلگرام", "ټلګرام", ...KW.price, ...KW.ai],
-      source_url: `${SITE}/build#agent-all`,
-      priority: 7,
-    });
-  }
+  entries.push({
+    slug: "creators-hub-free-trial",
+    category: "youtube_services",
+    kind: "guidance",
+    title: "Creators Hub tools — one free use, unlimited for clients",
+    content: `Anyone can use ONE Creators Hub tool once for free (Channel Analyzer, Media Studio, Thumbnail Studio or AI Content Assistant). After that, a plan is needed: the Tools + Weekly PDF Reports subscription (${offers.TOOLS_BILLING.month.label} or ${offers.TOOLS_BILLING.week.label}) or Revenue Cashout. Active FinuTex clients use all tools free. Tools: ${SITE}/hub`,
+    keywords: ["creators hub", "tools", "free trial", "analyzer", "thumbnail", "ابزار", ...KW.youtube],
+    source_url: `${SITE}/hub`,
+    priority: 6,
+  });
 
   entries.push({
     slug: "pricing-general-rules",
@@ -433,7 +451,8 @@ async function main() {
       `Work / success stories: ${SITE}/success-stories`,
       `About: ${SITE}/about`,
       `Pricing: ${SITE}/pricing`,
-      `Let's Build — fixed-price website and AI agent packages: ${SITE}/build`,
+      `Let's BUILD — website, online store and AI agent builder: ${SITE}/build`,
+      `Creators Hub tools (one free use): ${SITE}/hub`,
       `Creators Hub (YouTube services): ${SITE}/creators-hub`,
       `FAQ: ${SITE}/faq`,
       `Contact: ${SITE}/contact`,
