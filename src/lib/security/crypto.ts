@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /** Constant-time string comparison (length is not secret here, content is). */
 export function safeEqual(a: string, b: string): boolean {
@@ -14,10 +14,6 @@ export function safeEqual(a: string, b: string): boolean {
 
 export function hmacSha256Hex(secret: string, payload: string | Buffer): string {
   return createHmac("sha256", secret).update(payload).digest("hex");
-}
-
-export function sha256Hex(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 export function randomToken(bytes = 32): string {

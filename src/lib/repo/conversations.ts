@@ -71,14 +71,6 @@ export async function recordOutbound(
   return rows[0];
 }
 
-export async function updateMessageDelivery(id: string, status: DeliveryStatus, options: { externalId?: string | null; error?: string | null } = {}) {
-  await sql`
-    update messages set delivery_status = ${status},
-      external_id = coalesce(${options.externalId ?? null}, external_id),
-      error = ${options.error ?? null}
-    where id = ${id}`;
-}
-
 const STATUS_RANK: Record<string, number> = { pending: 1, sent: 2, delivered: 3, read: 4, failed: 5 };
 
 /** Applies a WhatsApp status callback without ever downgrading (e.g. read → delivered). */
